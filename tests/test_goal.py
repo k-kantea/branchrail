@@ -180,8 +180,12 @@ class Sorting(DemoCopy):
             "枝を振り分けました（目的01）: 続ける A・E／確かめ直す B／保留 C／中止 D",
             "D の下の終わっていない項目 6 個（D2・D2-1・D2-2・D3・D4・D5）も中止にしました",
             "中止にした枝で、セッションが進行中です: 画面02（ワークツリー docsearch）。閉じるか、ほかの枝に移してください",
-            "開いている枝を、すべて振り分けました",
+            "開いている枝を、すべて振り分けました。決定の作業が済んだら、S1-3 を完了にしてください"
+            "（branchrail set S1-3 done --evidence …）",
             "この書き込みの後に、検査が表示した指摘:"])
+        self.assertEqual((item(root, "S1-3").next, item(root, "S1-3").next_by),
+                         ("開いている枝の振り分けは済んだ。新しい目的に合わせて、完了の条件とやらないことを見直し、"
+                          "S1-3 を完了にする", "目的01"))
         project = records.load(root)
         self.assertEqual(project.goal_history[-1].raw,
                          "2026-11-13T09:20+09:00 目的01 sort | keep [[A]] [[E]] | recheck [[B]] | hold [[C]] | drop [[D]]")
@@ -208,9 +212,25 @@ class Sorting(DemoCopy):
         out = ok(root, "goal", "--sort", "--keep", "A", "--why", "取り込みは答えにも要る", "--by", "目的01", "--at", at("09:20"))
         self.assertIn("まだ振り分けていない枝（4）: B 検索の質・C 速さ・D 画面・E 運用", out)
         self.assertEqual([b.id for b in goals.waiting(records.load(root))], ["B", "C", "D", "E"])
+        self.assertEqual(item(root, "S1-3").next,            # what is left: not changed while branches wait
+                         "新しい目的に合わせて、完了の条件とやらないことを見直し、開いている枝を振り分ける")
+        ok(root, "edit", "S1-3", "--next", "利用者に聞いてから振り分ける", "--by", "目的01", "--at", at("09:21"))
         ok(root, "goal", "--sort", "--keep", "B", "C", "D", "E", "--why", "残りも続ける", "--by", "目的01", "--at", at("09:25"))
         self.assertEqual(goals.waiting(records.load(root)), [])
+        self.assertEqual(item(root, "S1-3").next, "利用者に聞いてから振り分ける")     # written by someone: it stays
         self.assertEqual([h.word for h in records.load(root).goal_history], ["start", "change", "sort", "sort"])
+
+    def test_with_no_branch_to_sort_what_is_left_of_the_decision_is_said_at_once(self) -> None:
+        root = Path(self._tmp.name) / "new"
+        root.mkdir()
+        ok(root, "init", "--goal", OLD)
+        ok(root, "start", "目的01", "目的を変える", "条件を変える", "--at", at("09:10"))
+        out = ok(root, "goal", OLD.replace("1 秒", "3 秒"), "--size", "condition", "--why", WHY, *ASKED,
+                 "--by", "目的01", "--at", at("09:14"))
+        self.assertIn("振り分け待ちの枝はありません", out)
+        decision = next(i for i in records.load(root).items if i.title.startswith("条件の変更"))
+        self.assertEqual((decision.next, decision.next_by),
+                         (f"開いている枝の振り分けは済んだ。{decision.id} を完了にする", "目的01"))
 
     def test_a_branch_made_for_the_new_goal_does_not_wait(self) -> None:
         """Nor does an item directly under a step with no item below it: it is not a branch. It can be named, as a branch

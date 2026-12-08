@@ -1,6 +1,6 @@
 {
   "name": "branchrail",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "AI project management framework for vibe coders. Keeps the goal, the steps, the branching items and the sessions of a project as Markdown records, and shows where the work stands.",
   "author": {
     "name": "k-kantea"

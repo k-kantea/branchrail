@@ -23,7 +23,8 @@ The message of a copy of a records folder that is not `branchrail` at the top al
 `git clean -fdx` takes away the records folder and the branchrail.toml that names it: `restore` then reads
 the place from the copies.
 
-Not in the copy: the artifacts folder, `_out` and the lock.
+In the copy: the files of the records only (records.RECORD_FILES, and what is in records.RECORD_FOLDERS). Not in it: the artifacts
+folder, `_out` with the lock, and any other file or folder in the records folder.
 """
 from __future__ import annotations
 
@@ -38,7 +39,7 @@ from pathlib import Path
 
 from . import store
 from .locate import _existing, _inside, git
-from .records import ARTIFACTS_DIR, POINTER_NAME
+from .records import POINTER_NAME, RECORD_FILES, RECORD_FOLDERS
 
 REF = "refs/branchrail/records"          # the copy of the folder `branchrail` at the top of the repository
 PLACE_KEY = "records: "                  # the line of the message of a copy that gives the place of its records folder
@@ -49,18 +50,18 @@ _SWAP = str.maketrans(string.ascii_letters, string.ascii_uppercase + string.asci
 _refs: dict[str, str] = {}
 _blind: dict[str, bool] = {}
 _asked: dict[str, tuple[str, Path | None] | None] = {}
-LEFT_OUT = (ARTIFACTS_DIR, store.OUT_DIR, store.LOCK_NAME, store.MARK_NAME, store.TAKEOVER_NAME)
 _WHO = {"GIT_AUTHOR_NAME": "Branchrail", "GIT_AUTHOR_EMAIL": "branchrail@localhost",
         "GIT_COMMITTER_NAME": "Branchrail", "GIT_COMMITTER_EMAIL": "branchrail@localhost"}
 
 
 def _files(records_dir: Path) -> list[Path]:
-    """The files that go into the copy, in a fixed order."""
-    found = []
-    for path in records_dir.rglob("*"):
-        first = path.relative_to(records_dir).parts[0]
-        if path.is_file() and first not in LEFT_OUT and not first.startswith("_"):
-            found.append(path)
+    """The files that go into the copy, in a fixed order: the records, as records.RECORD_FILES and RECORD_FOLDERS name
+    them. A project made inside the records folder, and anything else put there, stays out of the copy (50 files of
+    such a project made 50 of the 58 files of a copy, on each write)."""
+    found = [records_dir / name for name in RECORD_FILES if (records_dir / name).is_file()]
+    for name in RECORD_FOLDERS:
+        if (records_dir / name).is_dir():
+            found += [path for path in (records_dir / name).rglob("*") if path.is_file()]
     return sorted(found)
 
 

@@ -774,6 +774,10 @@ def goal(job: Job) -> str:
         waiting = goals.waiting(project, change)
         job.notes.append(job.say("goal-waiting", count=len(waiting), branches=_branch_list(job, waiting))
                          if waiting else job.say("goal-waiting-none"))
+        if not waiting:                  # nothing to sort: what is left of the decision is said at once
+            written = project.records_dir / "items" / f"{item_id}.md"
+            job.writes[written] = forms.set_next(job.writes[written], say(f"goal-item-sorted-{a.size}", lang,
+                                                                          id=item_id), session.id)
         if waiting:
             job.notes.append(job.say("goal-sort-how"))
         told = [s.id for s in _open_sessions(job) if s.id != session.id and s.started_at
@@ -867,8 +871,15 @@ def _sort(job: Job) -> str:
                 job.say("sort-session", id=s.id, worktree=s.worktree or "-") for s in stuck)))
         job.notes.extend(_after_finishing(job, [items[i] for i in dropped]))
     still = [b for b in goals.waiting(job.project, change) if b.id not in chosen]
-    job.notes.append(job.say("sort-left", count=len(still), branches=_branch_list(job, still)) if still
-                     else job.say("sort-all"))
+    if still:
+        job.notes.append(job.say("sort-left", count=len(still), branches=_branch_list(job, still)))
+    else:
+        job.notes.append(job.say("sort-all", id=change.item))
+        decision = index.get(change.item)
+        # what `goal` wrote as next is done now; a text that someone wrote after it is theirs, and stays
+        if decision is not None and decision.next == say(f"goal-item-next-{change.size}", lang):
+            job.change(decision, lambda t: forms.set_next(t, say(f"goal-item-sorted-{change.size}", lang,
+                                                                 id=change.item), session.id))
     named = {kind: job.say("now-join").join(i for i, k in chosen.items() if k == kind) or job.say("nothing")
              for kind in goals.KINDS}
     return job.say("sort-done", session=session.id, **named)
@@ -1031,10 +1042,13 @@ def _talks_write(job: Job) -> dict[Path, str]:
 
 
 def finish_pending(records_dir: Path) -> store.Finished | None:
-    """Write what a command that stopped partway left. The lock is taken only when something was left."""
+    """For the commands that read: write what a command that stopped partway left. The lock is taken only when
+    something was left, and it is tried once: a command that reads does not wait for one that writes (store.Busy).
+    It then reads the records as they are with the rest written (store.read_pending), and leaves the rest to the next
+    command that writes."""
     if not (records_dir / store.OUT_DIR / store.PENDING_NAME).exists():
         return None
-    with store.Lock(records_dir):
+    with store.Lock(records_dir, wait=0):
         return store.finish_pending(records_dir)
 
 
@@ -1057,7 +1071,9 @@ def finished_lines(finished: store.Finished | None, lang: str) -> list[str]:
 
 def _busy(busy: store.Busy, lang: str) -> str:
     """Why the lock could not be taken. The mark of the fallback lock can be removed by hand; the OS lock cannot."""
-    key = "busy-mark" if Path(str(busy)).name == store.MARK_NAME else "busy"
+    if isinstance(busy, store.NotWritable):
+        return say("not-writable", lang, path=str(busy), error=busy.reason)
+    key = "busy-mark" if Path(str(busy)).name.endswith(store.MARK_END) else "busy"
     return say(key, lang, seconds=int(store.WAIT_SECONDS), path=str(busy))
 
 

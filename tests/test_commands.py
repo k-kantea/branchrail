@@ -152,6 +152,40 @@ def new_repo(folder: Path) -> None:
     git(folder, "config", "core.autocrlf", "true")      # the hard case for a backup that must give the same bytes back
 
 
+def deny_writing(test: unittest.TestCase, folder: Path) -> None:
+    """Until the end of the test, writing in `folder` fails as in a folder that may only be read: making a folder, making
+    a file and opening a file to write there raise PermissionError. The rights of the folder are not changed: on
+    Windows, icacls denies SYNCHRONIZE with any right to write, and the folder can then not be read either."""
+    folder = folder.resolve()
+
+    def inside(path) -> bool:
+        return isinstance(path, (str, os.PathLike)) and Path(path).resolve().is_relative_to(folder)
+
+    def refused(path):
+        return PermissionError(errno.EACCES, "Access is denied", str(path))
+    real_open, real_os_open, real_mkdir = open, os.open, Path.mkdir
+
+    def guarded_open(file, mode="r", *args, **kwargs):
+        if any(c in mode for c in "wax+") and inside(file):
+            raise refused(file)
+        return real_open(file, mode, *args, **kwargs)
+
+    def guarded_os_open(path, flags, *args, **kwargs):
+        if flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT) and inside(path):
+            raise refused(path)
+        return real_os_open(path, flags, *args, **kwargs)
+
+    def guarded_mkdir(self, *args, **kwargs):
+        if inside(self) and not self.is_dir():
+            raise refused(self)
+        return real_mkdir(self, *args, **kwargs)
+    for patcher in (mock.patch.object(store, "open", guarded_open, create=True),
+                    mock.patch.object(os, "open", guarded_os_open),
+                    mock.patch.object(Path, "mkdir", guarded_mkdir)):
+        patcher.start()
+        test.addCleanup(patcher.stop)
+
+
 class Temp(unittest.TestCase):
     USES_GIT = False         # most tests run in a folder without git: then git is not even started
 
@@ -856,7 +890,21 @@ class Writes(Temp):
                              'window.branchrailBuilt&&window.branchrailBuilt("' + d["stamp"] + '");\n', argv)
             stamps.append(d["stamp"])
         self.assertEqual(len(set(stamps)), 9)              # written in 1 minute, and each diagram has a stamp of its own
-        self.assertEqual(sorted(p.name for p in stamp_file.parent.iterdir()), ["lock", "map.built.js", "map.html", "records-written", "tmp"])
+        self.assertEqual(sorted(p.name for p in stamp_file.parent.iterdir()),
+                         ["lock", "map.built.js", "map.html", "map.lock", "records-written", "tmp"])
+
+    def test_the_stamp_does_not_change_with_the_minute_alone(self) -> None:
+        """An open page shows a button for a new map only when what it shows has changed."""
+        root = self.project()
+        stamps = []
+        for at in ("2026-11-06T09:30+09:00", "2026-11-06T09:31+09:00", "2026-11-06T17:45+09:00"):
+            self.assertEqual(call(root, "now", "--at", at)[0], 0)
+            stamps.append((self.held(root)["built"], self.held(root)["stamp"]))
+        self.assertEqual([built for built, _ in stamps],
+                         ["2026-11-06T09:30+09:00", "2026-11-06T09:31+09:00", "2026-11-06T17:45+09:00"])
+        self.assertEqual(len({stamp for _, stamp in stamps}), 1)
+        call(root, "now", "--at", "2026-11-09T09:00+09:00")       # days without a move are in the data: a new stamp
+        self.assertNotEqual(self.held(root)["stamp"], stamps[0][1])
 
     def test_a_diagram_made_from_older_records_does_not_take_the_place_of_a_newer_one(self) -> None:
         """A command makes its diagram after it let the lock go. When another command writes and draws in that
@@ -882,26 +930,61 @@ class Writes(Temp):
         self.assertEqual(call(root, "build", "--at", T0)[1], "図: branchrail/_out/map.html\n")    # nothing between: written
         self.assertEqual(errors(root), [])
 
-    def test_a_diagram_waits_for_the_lock_and_stops_when_it_is_held_too_long(self) -> None:
-        """The records are written already: the command does not fail, and its line says why there is no diagram."""
+    @contextlib.contextmanager
+    def hold_after_the_page(self, root: Path, name: str = store.LOCK_NAME):
+        """diagram.page is replaced: when the diagram is made, another command takes the lock `name` until the end of
+        the `with`."""
+        page, held = diagram.page, []
+
+        def page_and_hold(template, content):
+            holder = open(root / "branchrail" / store.OUT_DIR / name, "a+b")
+            self.assertTrue(store._os_lock(holder))
+            held.append(holder)
+            return page(template, content)
+        try:
+            with mock.patch.object(diagram, "page", page_and_hold):
+                yield
+        finally:
+            for holder in held:
+                store._os_unlock(holder)
+                holder.close()
+
+    def test_a_diagram_does_not_wait_for_a_command_that_writes_the_records(self) -> None:
+        """The diagram has a lock of its own: while another command holds the lock of the records, `now`, a writing
+        command and `build` make the diagram at once."""
+        root = self.project()
+        out = root / "branchrail" / "_out" / "map.html"
+        for argv in (["set", "A1", "doing", "--by", "取込01", "--at", T0], ["now", "--at", T0], ["build", "--at", T0],
+                     ["close", "--next", "次へ", "--carry", "A2", "--by", "取込01", "--at", T0]):
+            before = out.read_bytes()
+            with self.hold_after_the_page(root), mock.patch.object(store, "WAIT_SECONDS", 30):
+                started = time.monotonic()
+                code, said, err = call(root, *argv)
+                took = time.monotonic() - started
+            self.assertEqual((code, err), (0, ""), argv)
+            self.assertLess(took, 10, argv)
+            self.assertNotIn("図を作り直せませんでした", said, argv)
+            if argv[0] != "set":
+                self.assertIn("図: branchrail/_out/map.html", said.splitlines(), argv)
+            if argv[0] in ("set", "close"):
+                self.assertNotEqual(out.read_bytes(), before, argv)
+        self.assertEqual(next(i for i in records.load(root).items if i.id == "A1").status, "doing")
+
+    def test_build_waits_for_the_lock_of_the_map_and_stops_when_it_is_held_too_long(self) -> None:
         root = self.project()
         before = (root / "branchrail" / "_out" / "map.html").read_bytes()
-        page = diagram.page
-
-        def page_and_hold(template, content):         # the diagram is made: another command takes the lock
-            holder = open(root / "branchrail" / store.OUT_DIR / store.LOCK_NAME, "a+b")
-            self.addCleanup(holder.close)
-            self.assertTrue(store._os_lock(holder))
-            self.addCleanup(store._os_unlock, holder)
-            return page(template, content)
-        with mock.patch.object(diagram, "page", page_and_hold), mock.patch.object(store, "WAIT_SECONDS", 0.3):
-            code, out, err = call(root, "set", "A1", "doing", "--by", "取込01", "--at", T0)
-        lock = root / "branchrail" / store.OUT_DIR / store.LOCK_NAME
-        self.assertEqual((code, err), (0, ""))
-        self.assertEqual(out.splitlines()[-1], f"図を作り直せませんでした: ほかのコマンドが、0 秒より長くロックを保持していました（{lock}）。"
-                                               "そのコマンドが終わった後に、branchrail build を実行してください")
+        with self.hold_after_the_page(root, store.MAP_LOCK_NAME), \
+                mock.patch.object(store, "WAIT_SECONDS", 0.3):
+            started = time.monotonic()
+            code, out, err = call(root, "build", "--at", T0)
+            took = time.monotonic() - started
+        lock = root / "branchrail" / store.OUT_DIR / store.MAP_LOCK_NAME
+        self.assertEqual((code, out), (1, ""))
+        self.assertGreaterEqual(took, 0.3)
+        self.assertEqual(err.strip().splitlines()[-1],
+                         f"中断しました。ほかのコマンドが、0 秒より長くロックを保持していました（{lock}）。"
+                         "そのコマンドが終わった後に、branchrail build を実行してください")
         self.assertEqual((root / "branchrail" / "_out" / "map.html").read_bytes(), before)
-        self.assertEqual(next(i for i in records.load(root).items if i.id == "A1").status, "doing")
 
     def test_close_makes_the_diagram_again_from_what_it_wrote(self) -> None:
         root = self.project()
@@ -2416,6 +2499,22 @@ class Locks(Temp):
                                       "実行中のコマンドがなければ、このファイルを削除してください")
         self.assertEqual(snapshot(root), before)
 
+    def test_without_the_os_lock_the_diagram_has_a_mark_of_its_own(self) -> None:
+        """While the mark of the records is held, `now` makes the diagram at once, under the mark of the diagram."""
+        root = self.project()
+        out = root / "branchrail" / store.OUT_DIR
+        (out / store.MARK_NAME).write_text("0\n", encoding="utf-8")
+        with self.no_os_lock(), mock.patch.object(store, "WAIT_SECONDS", 30), \
+                mock.patch.object(store, "_make", side_effect=store._make) as made:
+            started = time.monotonic()
+            code, said, _ = call(root, "now", "--at", T0)
+            took = time.monotonic() - started
+        self.assertEqual(code, 0)
+        self.assertLess(took, 10)
+        self.assertIn("図: branchrail/_out/map.html", said.splitlines())
+        self.assertIn(out / (store.MAP_LOCK_NAME + store.MARK_END), [c.args[0] for c in made.call_args_list])
+        self.assertEqual(sorted(p.name for p in out.glob("*.mark")), [store.MARK_NAME])     # its own mark is gone
+
 
 class GitTimeLimit(Temp):
     USES_GIT = True
@@ -2455,6 +2554,11 @@ class StoppedPartway(Temp):
 
     def pending(self, root: Path) -> Path:
         return root / "branchrail" / store.OUT_DIR / store.PENDING_NAME
+
+    def held_map(self, root: Path) -> dict:
+        """The data in the diagram."""
+        page = (root / "branchrail" / store.OUT_DIR / "map.html").read_text(encoding="utf-8")
+        return json.loads(re.search(r'id="branchrail-data">(.*?)</script>', page, re.S).group(1))
 
     def status(self, root: Path, item_id: str) -> str:
         return next(i.status for i in records.load(root).items if i.id == item_id)
@@ -2608,11 +2712,39 @@ class StoppedPartway(Temp):
         self.assertEqual(self.status(root, "D1-2"), "dropped")
 
     def test_now_and_show_read_on_while_another_command_writes(self) -> None:
+        """They do not wait for the lock of the records. What they show is the records with the rest written, as in
+        the read-only mode, and the diagram of those records."""
         root = self.stopped_pick()
-        with mock.patch.object(commands, "finish_pending", side_effect=store.Busy("lock")):
-            self.assertEqual(call(root, "show", "D1")[0], 0)
-            self.assertNotIn("現状を表示できませんでした", call(root, "now")[1])
+        holder = open(root / "branchrail" / store.OUT_DIR / store.LOCK_NAME, "a+b")
+        self.addCleanup(holder.close)
+        self.assertTrue(store._os_lock(holder))
+        self.addCleanup(store._os_unlock, holder)
+        left = ("中断したコマンドの残りが 1 ファイルあります（items/D1-2.md）。ほかのコマンドが記録を書いているので、"
+                "書いていません。表示は、残りを書いた後の記録です。残りは、次に記録を書くコマンドが書きます")
+        with mock.patch.object(store, "WAIT_SECONDS", 30):
+            started = time.monotonic()
+            code, out, _ = call(root, "show", "D1-2")
+            self.assertEqual((code, out.splitlines()[0]), (0, left))
+            self.assertIn("中止", out.splitlines()[1])
+            code, out, _ = call(root, "now")
+            self.assertEqual((code, out.splitlines()[0]), (0, left))
+            self.assertIn("図: branchrail/_out/map.html", out.splitlines())
+            took = time.monotonic() - started
+        item = next(i for i in self.held_map(root)["items"] if i["id"] == "D1-2")
+        self.assertEqual(item["status"], "dropped")                  # the diagram of the records with the rest
+        self.assertLess(took, 10)
         self.assertTrue(self.pending(root).is_file())                 # left for the command that is writing
+        self.assertEqual(self.status(root, "D1-2"), "todo")
+
+    def test_now_reads_the_rest_in_a_folder_that_cannot_be_written(self) -> None:
+        root = self.stopped_pick()
+        deny_writing(self, root / "branchrail")
+        code, out, _ = call(root, "show", "D1-2")
+        self.assertEqual((code, out.splitlines()[0]),
+                         (0, "中断したコマンドの残りが 1 ファイルあります（items/D1-2.md）。記録のフォルダに書けないので、"
+                             "書いていません。表示は、残りを書いた後の記録です"))
+        self.assertIn("中止", out.splitlines()[1])
+        self.assertTrue(self.pending(root).is_file())
 
     def test_a_command_that_does_not_stop_leaves_no_list(self) -> None:
         root = self.project()
@@ -2675,7 +2807,7 @@ class Git(Temp):
             with self.subTest(args=args):
                 self.assertEqual(digest(root / "branchrail"), before)
         # .gitignore, the settings, the goal, 7 items, 1 session, 1 artifact, and the diagram: the page and its stamp
-        self.assertEqual(before[1], 16)                       # with the lock file and the mark of the last write
+        self.assertEqual(before[1], 17)       # with the 2 lock files (records, diagram) and the mark of the last write
 
     def test_clean_fdx_deletes_the_records_and_restore_brings_them_back(self) -> None:
         root = self.repo()
@@ -2753,6 +2885,28 @@ class Git(Temp):
         names = git(root, "ls-tree", "-r", "--name-only", backup.REF).splitlines()
         self.assertEqual([n for n in names if n.startswith(("artifacts", "_out", "lock"))], [])
         self.assertEqual(git(root, "log", "-1", "--format=%an <%ae>", backup.REF), "Branchrail <branchrail@localhost>")
+
+    def test_the_backup_holds_the_records_and_nothing_else_of_the_folder(self) -> None:
+        """A project made inside the records folder, with its own git or without, stays out of the copy."""
+        root = self.repo()
+        records_dir = root / "branchrail"
+        (records_dir / "steps").mkdir()
+        (records_dir / "steps" / "S3.md").write_text("# 実装\n", encoding="utf-8", newline="\n")
+        child = records_dir / "newproj"
+        new_repo(child)
+        loose = records_dir / "loose"
+        loose.mkdir()
+        for n in range(50):
+            (child / f"f{n}.txt").write_text(f"{n}\n", encoding="utf-8")
+        (loose / "notes.md").write_text("メモ\n", encoding="utf-8")
+        (records_dir / "memo.txt").write_text("メモ\n", encoding="utf-8")
+        self.assertEqual(call(root, "set", "A1", "doing", "--at", T0)[0], 0)
+        names = git(root, "-c", "core.quotepath=false", "ls-tree", "-r", "--name-only", backup.REF).splitlines()
+        tops = sorted({name.split("/")[0] for name in names})
+        self.assertEqual(tops, [".gitignore", "config.toml", "goal.md", "items", "sessions", "steps"])
+        self.assertIn("steps/S3.md", names)
+        self.assertEqual(len(names), len([p for p in records_dir.rglob("*") if p.is_file()
+                                          and p.relative_to(records_dir).parts[0] in tops]))
 
     def test_every_write_makes_a_backup(self) -> None:
         root = self.repo()
@@ -3408,6 +3562,103 @@ class RepositoryInsideAnother(Temp):
 
 
 @unittest.skipUnless(GIT, "git is not installed")
+class RecordFiles(Temp):
+    def test_every_file_that_the_records_are_read_from_is_kept_in_the_backup(self) -> None:
+        """The backup keeps records.RECORD_FILES and RECORD_FOLDERS and nothing else. A file that `load` comes to read
+        and that the list does not name would be lost to `git clean -fdx`."""
+        root = self.project()
+        records_dir = (root / "branchrail").resolve()
+        (records_dir / "steps").mkdir()
+        (records_dir / "steps" / "S3.md").write_text("# 実装\n", encoding="utf-8", newline="\n")
+        read, real = [], Path.read_text
+
+        def spy(path, *args, **kwargs):
+            read.append(Path(path).resolve())
+            return real(path, *args, **kwargs)
+        with mock.patch.object(Path, "read_text", spy):
+            records.load(root)
+        tops = {path.relative_to(records_dir).parts[0] for path in read if path.is_relative_to(records_dir)}
+        self.assertEqual(tops, {"config.toml", "goal.md", "items", "sessions", "steps"})     # what load reads now
+        self.assertLessEqual(tops, {*records.RECORD_FILES, *records.RECORD_FOLDERS})
+        kept = {path.relative_to(records_dir).parts[0] for path in backup._files(records_dir)}
+        self.assertEqual(kept, tops | {".gitignore"})
+
+
+class NotWritable(Temp):
+    """A records folder that may only be read: the commands say so at once, and do not wait for a lock that no other
+    command holds."""
+
+    def check_folder(self, root: Path, place: Path) -> None:
+        with mock.patch.object(store, "WAIT_SECONDS", 30):
+            started = time.monotonic()
+            now = call(root, "now")
+            show = call(root, "show", "A")
+            build = call(root, "build")
+            written = call(root, "set", "A1", "doing", "--by", "取込01")
+            took = time.monotonic() - started
+        self.assertLess(took, 15)
+        self.assertEqual((now[0], now[2], show[0], show[2]), (0, "", 0, ""))
+        self.assertIn("文書を集める", now[1])
+        line = next(line for line in now[1].splitlines() if line.startswith("図"))
+        self.assertTrue(line.startswith(f"図を作り直せませんでした: 記録のフォルダに書けません（{place}: PermissionError"), line)
+        self.assertEqual(build[:2], (1, ""))
+        self.assertTrue(build[2].startswith(f"中断しました。記録のフォルダに書けません（{place}: PermissionError"), build[2])
+        self.assertEqual(written[:2], (1, ""))
+        self.assertTrue(written[2].startswith(f"中断しました。記録のフォルダに書けません（{place}: PermissionError"),
+                        written[2])
+        self.assertIn("記録を読むだけなら、now・show・check に --read-only を付けて実行してください", written[2])
+
+    def test_a_folder_with_its_output_folder(self) -> None:
+        root = self.project()
+        deny_writing(self, root / "branchrail")
+        self.check_folder(root, root / "branchrail" / store.OUT_DIR)
+
+    def test_a_folder_without_its_output_folder(self) -> None:
+        root = self.project()
+        remove_tree(root / "branchrail" / store.OUT_DIR)
+        deny_writing(self, root / "branchrail")
+        self.check_folder(root, root / "branchrail" / store.OUT_DIR)
+
+    def test_a_mark_refused_while_another_command_removes_it_is_waited_for(self) -> None:
+        """On Windows a mark that another command is removing refuses to be made for a moment: that is no reason to
+        stop. The lock is taken when the refusal ends."""
+        root = self.project()
+        real, calls = store._make, []
+
+        def refuse_twice(path):
+            calls.append(path)
+            if len(calls) <= 2:
+                raise PermissionError(errno.EACCES, "removing")
+            return real(path)
+        with mock.patch("builtins.open", side_effect=OSError(errno.EIO, "no lock here")), \
+                mock.patch.object(store, "_make", side_effect=refuse_twice):
+            with store.Lock(root / "branchrail"):
+                self.assertTrue((root / "branchrail" / store.OUT_DIR / store.MARK_NAME).is_file())
+        self.assertEqual(len(calls), 3)
+        self.assertFalse((root / "branchrail" / store.OUT_DIR / store.MARK_NAME).exists())
+        self.assertEqual(list((root / "branchrail" / store.OUT_DIR).glob("probe-*")), [])   # what told it is gone
+
+    def test_a_refused_mark_held_by_another_command_is_waited_for_as_a_held_one(self) -> None:
+        """The refusal comes while another command holds the mark: the folder can still be written, and the command
+        waits for that command as for any held mark. The file that tells whether the folder can be written has a
+        name of its own: it does not run into the mark that is there."""
+        root = self.project()
+        mark = root / "branchrail" / store.OUT_DIR / store.MARK_NAME
+        mark.write_text("0\n", encoding="utf-8")
+        real, calls = store._make, []
+
+        def refuse_once(path):
+            calls.append(path)
+            if len(calls) == 1:
+                raise PermissionError(errno.EACCES, "removing")
+            return real(path)
+        with mock.patch.object(store, "_os_lock", side_effect=OSError(errno.ENOLCK, "No locks available")), \
+                mock.patch.object(store, "_make", side_effect=refuse_once), mock.patch.object(store, "WAIT_SECONDS", 0.3):
+            self.assertEqual(stop_key(root, "set", "A1", "doing", "--by", "取込01"), "busy-mark")
+        self.assertGreater(len(calls), 2)
+        self.assertEqual(list(mark.parent.glob("probe-*")), [])
+
+
 class ReadOnlyByTheEnvironment(Temp):
     """With BRANCHRAIL_READ_ONLY=1 every command other than now, show and check stops, and writes nothing: not the
     records folder, not the backups and copies in git, and not the excludes of the repository."""

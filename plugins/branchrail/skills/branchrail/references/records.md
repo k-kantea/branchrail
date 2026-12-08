@@ -23,7 +23,7 @@ Contents: 1. Layout / 2. Language / 3. Items / 4. Steps / 5. Sessions / 6. Goal 
 - Sessions that work in other worktrees (git worktrees) also write to `branchrail/` in the main worktree
 - A command looks for `branchrail.toml` or a records folder from the folder it runs in upwards, and uses the first one it finds. After the top folder of a git repository (the folder that has `.git`), it looks no further up. In another worktree, it looks from the same folder of the main worktree
 - By default, git does not track the records folder. It stays as it is after `git stash`, `git clean -fd`, `git checkout` and `git reset --hard`
-- Every time a command that changes the records writes, it makes a backup of the records inside git. When `git clean -fdx` has deleted the records, `restore` brings them back from the backup. The artifacts folder is not in the backup
+- Every time a command that changes the records writes, it makes a backup of the records inside git. When `git clean -fdx` has deleted the records, `restore` brings them back from the backup. Only `config.toml`, `goal.md`, `items/`, `sessions/`, `steps/` and `.gitignore` in the figure above go into the backup. The artifacts folder, and any other file or folder put in the records folder, are not in the backup
 - To keep the records in another folder, write its path in `branchrail.toml` at the top of the project (section 6, "Goal and settings")
 
 ## 2. Language

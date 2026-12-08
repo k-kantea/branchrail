@@ -827,13 +827,16 @@ def _view(args) -> tuple[View | None, str, list[str]]:
         lang = args.lang or computer_lang()
         return None, lang, commands.above_lines(found, args, lang)
     not_finished = finished = pending = None
+    left = "read-only-pending"
     if getattr(args, "read_only", False):    # nothing is written: the rest of a stopped command is read as written
         pending = commands.store.read_pending(place.records_dir)
     else:
         try:
             finished = commands.finish_pending(place.records_dir)    # a command that stopped partway: write the rest first
-        except commands.store.Busy:              # a command is writing now: it writes the rest itself
-            finished = None
+        except commands.store.NotWritable:       # read as in the read-only mode
+            pending, left = commands.store.read_pending(place.records_dir), "pending-not-writable"
+        except commands.store.Busy:              # a command is writing now: read as in the read-only mode too
+            pending, left = commands.store.read_pending(place.records_dir), "pending-busy"
         except commands.store.NotFinished as error:      # the commands that write stop on it: say so, and read on
             finished, not_finished = None, error
     mark = commands.store.written_mark(place.records_dir)   # before the records: a write while they are read changes it
@@ -847,7 +850,7 @@ def _view(args) -> tuple[View | None, str, list[str]]:
     view.mark = mark
     view.finished = commands.finished_lines(finished, lang)
     if pending is not None and pending.written:
-        view.finished.append(say("read-only-pending", lang, count=len(pending.written),
+        view.finished.append(say(left, lang, count=len(pending.written),
                                  files=", ".join(pending.written)))
     if pending is not None and pending.edited:
         view.finished.append(say("read-only-pending-edited", lang, files=", ".join(pending.edited)))

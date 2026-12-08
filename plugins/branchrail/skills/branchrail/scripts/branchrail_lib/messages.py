@@ -169,6 +169,12 @@ _SAY = {
                                  "変わった条件に合わせて、開いている枝を振り分ける"),
     "goal-item-next-change": ("Go over what is done when and what is out of scope again for the new goal, and sort the "
                               "open branches", "新しい目的に合わせて、完了の条件とやらないことを見直し、開いている枝を振り分ける"),
+    "goal-item-sorted-condition": ("The open branches are sorted. Finish {id}",
+                                   "開いている枝の振り分けは済んだ。{id} を完了にする"),
+    "goal-item-sorted-change": ("The open branches are sorted. Go over what is done when and what is out of scope "
+                                "again for the new goal, and then finish {id}",
+                                "開いている枝の振り分けは済んだ。新しい目的に合わせて、完了の条件とやらないことを見直し、"
+                                "{id} を完了にする"),
     "goal-decided-condition": ("Change the condition. Why: {why}", "条件を変える。理由: {why}"),
     "goal-decided-change": ("Change the goal. Why: {why}", "目的を変える。理由: {why}"),
     "goal-step-back": ("{id} is \"{status}\" again: the goal is prepared again",
@@ -212,7 +218,10 @@ _SAY = {
     "sort-session": ("{id} (worktree {worktree})", "{id}（ワークツリー {worktree}）"),
     "sort-left": ("Branches still waiting to be sorted ({count}): {branches}",
                   "まだ振り分けていない枝（{count}）: {branches}"),
-    "sort-all": ("Every open branch is sorted", "開いている枝を、すべて振り分けました"),
+    "sort-all": ("Every open branch is sorted. When the decision is done with, finish {id} "
+                 "(branchrail set {id} done --evidence ...)",
+                 "開いている枝を、すべて振り分けました。決定の作業が済んだら、{id} を完了にしてください"
+                 "（branchrail set {id} done --evidence …）"),
     "sort-keep": ("keep", "続ける"),
     "sort-recheck": ("check again", "確かめ直す"),
     "sort-hold": ("held", "保留"),
@@ -297,6 +306,10 @@ _SAY = {
                   "If no command is running, delete that file",
                   "ほかのコマンドが、{seconds} 秒より長くロックを保持しています（{path}）。"
                   "実行中のコマンドがなければ、このファイルを削除してください"),
+    "not-writable": ("The records folder cannot be written ({path}: {error}). See whether you may write in it. To read "
+                     "the records only, run now, show or check with --read-only",
+                     "記録のフォルダに書けません（{path}: {error}）。書く権限を確かめてください。"
+                     "記録を読むだけなら、now・show・check に --read-only を付けて実行してください"),
     "write-none": ("The records could not be written ({error}). Nothing was changed",
                    "記録を書けませんでした（{error}）。何も変更していません"),
     "write-partly": ("Writing the records stopped partway ({error}). Written: {written}. Not written: {left}. "
@@ -312,6 +325,16 @@ _SAY = {
                           "mode they were not written: what is shown is the records with them written",
                           "中断したコマンドの残りが {count} ファイルあります（{files}）。読むだけのモードなので書いていません。"
                           "表示は、残りを書いた後の記録です"),
+    "pending-busy": ("A command that had stopped partway left {count} files to write ({files}). Another command is "
+                     "writing the records, so they were not written: what is shown is the records with them written. "
+                     "The next command that writes the records writes them",
+                     "中断したコマンドの残りが {count} ファイルあります（{files}）。ほかのコマンドが記録を書いているので、"
+                     "書いていません。表示は、残りを書いた後の記録です。残りは、次に記録を書くコマンドが書きます"),
+    "pending-not-writable": ("A command that had stopped partway left {count} files to write ({files}). The records "
+                             "folder cannot be written, so they were not written: what is shown is the records with "
+                             "them written",
+                             "中断したコマンドの残りが {count} ファイルあります（{files}）。記録のフォルダに書けないので、"
+                             "書いていません。表示は、残りを書いた後の記録です"),
     "read-only-pending-edited": ("Not taken in, because they were changed after that command stopped: {files}",
                                  "中断した後に内容が変わっていたので、表示に入れていないファイル: {files}"),
     "read-only-stop": ("Read-only mode (the environment variable BRANCHRAIL_READ_ONLY): the records are not written. "
@@ -518,6 +541,8 @@ _SAY = {
                       "図のひな形には、データを入れる場所が 1 つだけ必要です: {path}"),
     "build-not-written": ("The map could not be written to {path}: {error}",
                           "図を {path} に書けませんでした: {error}"),
+    "build-not-writable": ("the records folder cannot be written ({path}: {error})",
+                           "記録のフォルダに書けません（{path}: {error}）"),
     "build-busy": ("another command held the lock for more than {seconds} seconds ({path}). "
                    "When it has ended, run branchrail build",
                    "ほかのコマンドが、{seconds} 秒より長くロックを保持していました（{path}）。"

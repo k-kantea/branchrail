@@ -429,9 +429,11 @@ def page(template: str, content: dict) -> str:
 def stamp(template: str, content: dict) -> str:
     """A name for 1 diagram: the same for the same template and the same data, another as soon as either differs.
 
-    The time the diagram was made is in the data to the minute: 2 commands in 1 minute would give the same time.
+    The time the diagram was made is left out: an open page shows "a new map" only when what it shows has changed,
+    not each minute. What depends on the day (days without a move, what is recent) is in the data and still counts.
     """
-    held = json.dumps(content, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    held = json.dumps({key: value for key, value in content.items() if key != "built"},
+                      ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256((template + held).encode("utf-8")).hexdigest()[:16]
 
 
@@ -464,8 +466,10 @@ def write(view: reading.View, extra: list[checks.Finding]) -> tuple[Path, list[t
     """Make the diagram from records that are read already. Returns where it is, and the comparison pages of the
     items that wait for a decision, as `waiting_pages` gives them.
 
-    The diagram is made outside the lock and written under it. When the records were written again after
-    `view.mark` was taken, it is not written: the command that wrote them makes the diagram of them.
+    The diagram is made outside the locks and written under the lock of the diagram (store.MAP_LOCK_NAME), which is
+    held only while these files are written: a command that writes the records does not hold it up. When the records
+    were written again after `view.mark` was taken, it is not written: the command that wrote them makes the diagram
+    of them after its write.
     The page of an item whose data has mistakes before the decision says so, in the place of the comparison
     (comparison.held): what the comparison showed is no longer what the data says, and the data is
     mended before the user is shown a comparison.
@@ -487,7 +491,7 @@ def write(view: reading.View, extra: list[checks.Finding]) -> tuple[Path, list[t
     pages = comparison.pages(view.p, good)
     waiting = waiting_pages(view.p, good)
     try:
-        with store.Lock(records_dir):
+        with store.Lock(records_dir, store.MAP_LOCK_NAME):
             if view.mark is not None and store.written_mark(records_dir) != view.mark:
                 return out, []               # written again after these records were read: that command draws them
             for path, text in pages.items():
@@ -495,6 +499,8 @@ def write(view: reading.View, extra: list[checks.Finding]) -> tuple[Path, list[t
             store.write_text(records_dir, out, made)
             # after the page: a page that reads the new stamp and loads the diagram again must find the new diagram
             store.write_text(records_dir, out.with_name(BUILT_NAME), BUILT_LINE.format(stamp=content["stamp"]))
+    except store.NotWritable as error:
+        raise NotMade("build-not-writable", path=str(error), error=error.reason) from None
     except store.Busy as busy:
         raise NotMade("build-busy", seconds=int(store.WAIT_SECONDS), path=str(busy)) from None
     except OSError as error:

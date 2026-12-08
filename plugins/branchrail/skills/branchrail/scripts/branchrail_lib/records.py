@@ -47,7 +47,16 @@ CONFIG_NAME = "config.toml"          # the settings, in the records folder
 POINTER_NAME = "branchrail.toml"        # in a project folder: 1 line that says where the records are
 RECORDS_NAME = "branchrail"             # the records folder, when no branchrail.toml says otherwise
 ARTIFACTS_DIR = "artifacts"
-READ_TRIES = 50                       # a file that another process is replacing is read again
+ITEMS_DIR = "items"
+SESSIONS_DIR = "sessions"
+STEPS_DIR = "steps"                     # step md files that the user wrote
+GOAL_NAME = "goal.md"
+IGNORE_NAME = ".gitignore"              # keeps the records folder out of git's tracking
+# The records, as the record format names them: `load` reads them, and the backup keeps them and nothing else.
+# A file that `load` comes to read must be named here too (tests/test_commands.py checks it).
+RECORD_FILES = (IGNORE_NAME, CONFIG_NAME, GOAL_NAME)
+RECORD_FOLDERS = (ITEMS_DIR, SESSIONS_DIR, STEPS_DIR)
+READ_TRIES = 50                      # a file that another process is replacing is read again
 READ_PAUSE = 0.01
 UNREADABLE = "file-unreadable"        # the Problem of a record file that cannot be opened
 NOT_UTF8 = "file-not-utf8"            # the Problem of a record file that is not UTF-8: it is not read either
@@ -668,7 +677,7 @@ def load(folder: Path | str, overlay: dict[Path, str] | None = None) -> Project:
     config = read_config(records_dir / CONFIG_NAME, _rel(records_dir / CONFIG_NAME, root), problems)
 
     items: list[Item] = []
-    for path in _md_files(records_dir / "items", overlay):
+    for path in _md_files(records_dir / ITEMS_DIR, overlay):
         rel = _rel(path, root)
         fields, readable, purpose, sections, headings = _read_record(path, rel, problems, overlay)
         item = Item(rel, path.stem, fields, readable, purpose, sections, headings,
@@ -677,14 +686,14 @@ def load(folder: Path | str, overlay: dict[Path, str] | None = None) -> Project:
         items.append(item)
 
     sessions: list[Session] = []
-    for path in _md_files(records_dir / "sessions", overlay):
+    for path in _md_files(records_dir / SESSIONS_DIR, overlay):
         rel = _rel(path, root)
         fields, readable, purpose, sections, headings = _read_record(path, rel, problems, overlay)
         sessions.append(Session(rel, path.stem, fields, readable, purpose, sections, headings,
                                 handover=_parse_handover(sections["handover"])))
 
     step_docs = {}
-    for path in _md_files(records_dir / "steps"):
+    for path in _md_files(records_dir / STEPS_DIR):
         rel = _rel(path, root)
         try:
             chars = len(read_text(path))
@@ -697,7 +706,7 @@ def load(folder: Path | str, overlay: dict[Path, str] | None = None) -> Project:
     artifact_dirs = sorted(p.name for p in artifacts.iterdir() if p.is_dir()) if artifacts.is_dir() else []
 
     goal_history: list[HistoryLine] = []
-    goal_path = records_dir / "goal.md"
+    goal_path = records_dir / GOAL_NAME
     goal = _read_goal(goal_path, _rel(goal_path, root), problems, goal_history, overlay)
     return Project(root, config, records_dir, items, sessions, goal, step_docs, artifact_dirs, problems, folder,
                    goal_history=goal_history)

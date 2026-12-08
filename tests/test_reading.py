@@ -2750,7 +2750,8 @@ class ReadOnly(Temp):
 
     def test_no_lock_is_taken_and_a_command_that_holds_it_is_not_waited_for(self) -> None:
         root = self.demo("rest and comparison")
-        with mock.patch.object(store, "WAIT_SECONDS", 2.0), store.Lock(root / "branchrail"):
+        with mock.patch.object(store, "WAIT_SECONDS", 2.0), store.Lock(root / "branchrail"), \
+                store.Lock(root / "branchrail", store.MAP_LOCK_NAME):
             started = time.monotonic()
             call(root, "now", "--at", TODAY)                       # positive control: it waits, and gives up
             self.assertGreaterEqual(time.monotonic() - started, 2.0)

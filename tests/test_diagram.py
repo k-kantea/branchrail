@@ -1003,7 +1003,7 @@ class Build(DemoCopy):
         self.assertEqual(html, diagram.page(TEMPLATE, {**made(root), "stamp": held(html)["stamp"]}))
         after = snapshot(root)
         self.assertEqual(sorted(set(after) - set(before)),          # the lock: the files are written while it is held
-                         ["branchrail/_out/lock", "branchrail/_out/map.built.js", "branchrail/_out/map.html"])
+                         ["branchrail/_out/map.built.js", "branchrail/_out/map.html", "branchrail/_out/map.lock"])
         self.assertEqual({name: after[name] for name in before}, before)
         self.assertEqual(list((root / "branchrail" / "_out" / "tmp").iterdir()), [])
 
@@ -1021,7 +1021,7 @@ class Build(DemoCopy):
         first = self.stamp_of(root, "--at", TODAY)
         self.assertEqual(first, diagram.stamp(TEMPLATE, made(root)))
         self.assertEqual(self.stamp_of(root, "--at", TODAY), first)                    # made again from the same records
-        self.assertNotEqual(self.stamp_of(root, "--at", "2026-11-13T09:01+09:00"), first)     # 1 minute later
+        self.assertEqual(self.stamp_of(root, "--at", "2026-11-13T09:01+09:00"), first)     # 1 minute later: the same map
         edit(I + "C2.md", "title: ", "title: 直した ")(root)
         changed = self.stamp_of(root, "--at", TODAY)
         self.assertNotEqual(changed, first)                                            # 1 word of 1 record
