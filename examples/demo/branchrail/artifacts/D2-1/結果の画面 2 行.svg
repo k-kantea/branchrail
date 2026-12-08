@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 196" font-family="sans-serif">
+  <rect width="480" height="196" fill="#ffffff" stroke="#888888"/>
+  <rect x="16" y="14" width="448" height="28" rx="4" fill="#f4f4f4" stroke="#aaaaaa"/>
+  <text x="26" y="33" font-size="13" fill="#333333">出張 旅費 精算</text>
+  <text x="16" y="68" font-size="14" fill="#1a4d8f">出張の旅費の精算の手引き</text>
+  <text x="16" y="88" font-size="12" fill="#444444">…出張から戻ったら、5 日以内に旅費を精算する。</text>
+  <text x="16" y="106" font-size="12" fill="#444444">領収書は、精算の申請に付ける…</text>
+  <text x="16" y="138" font-size="14" fill="#1a4d8f">旅費の規程</text>
+  <text x="16" y="158" font-size="12" fill="#444444">…旅費は、出張の経路のうち、最も安い経路で計算する。</text>
+  <text x="16" y="176" font-size="12" fill="#444444">精算は、所属の長の承認の後に行う…</text>
+</svg>

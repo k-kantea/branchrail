@@ -1,0 +1,11 @@
+# Outputs that can be made again (folders whose names begin with _)
+_*/
+# Settings of this computer only
+.claude/settings.local.json
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+# Node
+node_modules/

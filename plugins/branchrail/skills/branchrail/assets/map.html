@@ -1,0 +1,1883 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Branchrail</title>
+<style>
+body{margin:0;background:var(--background,#fff)}
+/* A colour of the page around the diagram is used when that page gives one (--background, --card and so on): the value after the
+   comma is what is used without it. --hr-glass: what lies over the diagram lets the diagram show through. --hr-sh-0 to 2: the shadow
+   of what lies on a frame, of a box, and of what lies over the diagram. --hr-ms and --hr-ease: a short movement.
+   What can be pressed has 1 rule. Under the pointer it is 1 step darker, and while it is pressed 1 step
+   more: without a fill 8 % and 14 % of the colour of the words (--hr-hover, --hr-down), with a grey fill 14 % and 20 %
+   (--hr-hover-fill, --hr-down-fill), with the colour of a status 12 % then 20 % and 28 % of that colour. What is open or chosen
+   is black with white words, and 1 step lighter under the pointer (--hr-on-hover, --hr-on-down). The blue of "in progress" is
+   only a status: nothing that can be pressed has it.
+   The page sets --hr-over: the height of what lies over the top of the canvas */
+.hr{--hr-todo:#8e8e93;--hr-doing:#0b6fe0;--hr-done:#1f8f43;--hr-dropped:#8e8e93;--hr-ask:#b3209a;--hr-hold:#96784d;--hr-warn:#c35a00;--hr-mark:#e0193e;
+  --hr-line:color-mix(in srgb,var(--foreground,#1d1d1f) 55%,transparent);
+  --hr-glass:color-mix(in srgb,var(--card,#fff) 74%,transparent);--hr-glass-thick:color-mix(in srgb,var(--popover,#fff) 90%,transparent);
+  --hr-sh-0:0 0 0 .5px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.05);
+  --hr-sh-1:0 0 0 .5px rgba(0,0,0,.1),0 1px 2px rgba(0,0,0,.07),0 3px 10px rgba(0,0,0,.05);
+  --hr-sh-2:0 0 0 .5px rgba(0,0,0,.14),0 10px 32px rgba(0,0,0,.18),0 2px 8px rgba(0,0,0,.08);
+  --hr-ms:200ms;--hr-ease:cubic-bezier(.2,.8,.2,1);
+  --hr-hover:color-mix(in srgb,var(--foreground,#1d1d1f) 8%,transparent);--hr-down:color-mix(in srgb,var(--foreground,#1d1d1f) 14%,transparent);
+  --hr-hover-fill:color-mix(in srgb,var(--foreground,#1d1d1f) 14%,transparent);--hr-down-fill:color-mix(in srgb,var(--foreground,#1d1d1f) 20%,transparent);
+  --hr-on-hover:color-mix(in srgb,var(--foreground,#1d1d1f) 84%,var(--background,#fff));--hr-on-down:color-mix(in srgb,var(--foreground,#1d1d1f) 72%,var(--background,#fff));
+  position:relative;box-sizing:border-box;font-size:13px;line-height:1.4;color:var(--foreground,#1d1d1f);background:var(--background,#fff);
+  -webkit-font-smoothing:antialiased;font-family:var(--font-sans,-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable Text","Segoe UI",
+    "Hiragino Sans","Yu Gothic UI","Meiryo",system-ui,sans-serif)}
+.hr *{box-sizing:border-box}
+.hr .lab{font-size:11px;font-weight:600;color:var(--muted-foreground,#616166);margin-right:6px}
+/* above the diagram, over the canvas: the counts on the left, the legend and the buttons on the right. Between them the canvas is reached */
+.hr .now{position:absolute;left:12px;right:12px;top:10px;z-index:9;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:flex-start;pointer-events:none}
+.hr .now .grp{display:flex;flex-wrap:wrap;gap:2px;align-items:center;pointer-events:auto;padding:4px;border-radius:14px;box-shadow:var(--hr-sh-1);
+  background:var(--hr-glass);-webkit-backdrop-filter:blur(22px) saturate(1.8);backdrop-filter:blur(22px) saturate(1.8)}
+.hr .now .side{margin-left:auto;gap:8px;flex-wrap:nowrap}
+.hr .now .sep{width:1px;height:16px;background:var(--border,rgba(0,0,0,.11));margin:0 6px}
+.hr .chip,.hr .tools button,.hr .lgbtn{font:inherit;cursor:pointer;border:0;background:transparent;color:inherit;display:inline-flex;gap:6px;align-items:center}
+/* a count: the mark that its boxes have in the diagram, its name, the number. A count of 0 is grey */
+.hr .chip{font-size:12px;line-height:1.3;white-space:nowrap;border-radius:8px;padding:5px 9px}
+.hr .chip b{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.hr .chip .cx{color:var(--muted-foreground,#616166)}
+.hr .chip:hover{background:var(--hr-hover)}
+.hr .chip.zero,.hr .chip.zero:hover{color:var(--muted-foreground,#616166)}
+.hr .chip.zero b{font-weight:400}
+.hr .chip.zero i,.hr .chip.zero svg{opacity:.45}
+.hr .chip.c-ask:not(.zero){background:color-mix(in srgb,var(--hr-ask) 12%,transparent);color:color-mix(in srgb,var(--hr-ask) 75%,var(--foreground,#1d1d1f))}
+.hr .chip.act,.hr .chip.c-ask.act{background:var(--foreground,#1d1d1f);color:var(--background,#fff)}
+.hr .chip.act .cx{color:inherit;opacity:.7}
+.hr .chip.c-ask:not(.zero):hover{background:color-mix(in srgb,var(--hr-ask) 20%,transparent)}
+/* an error in the records: the count of the findings comes first, in the colour of a mark, as "errors 2, warnings 1" */
+.hr .chip.c-error{background:color-mix(in srgb,var(--hr-mark) 12%,transparent);color:color-mix(in srgb,var(--hr-mark) 75%,var(--foreground,#1d1d1f))}
+.hr .chip.c-error:hover{background:color-mix(in srgb,var(--hr-mark) 20%,transparent)}
+.hr .chip.c-error.act{background:var(--foreground,#1d1d1f);color:var(--background,#fff)}
+.hr .chip .and{margin-left:-4px}
+/* the current step, before the counts: its name opens its details */
+.hr .steps{display:inline-flex;align-items:center;gap:2px;white-space:nowrap}
+.hr .steps .lab{margin:0 2px 0 6px}
+.hr .stepnm{font:inherit;font-size:12px;font-weight:600;line-height:1.3;cursor:pointer;border:0;background:transparent;color:inherit;display:inline-flex;
+  gap:6px;align-items:center;white-space:nowrap;border-radius:8px;padding:5px 9px}
+.hr .stepnm .g{margin:0;width:11px;height:11px}
+.hr .stepnm:hover{background:var(--hr-hover)}
+.hr .stepnm.act{background:var(--foreground,#1d1d1f);color:var(--background,#fff)}
+.hr .chip .g{margin:0;width:11px;height:11px}
+.hr .chip .sg{display:inline-block;width:13px;height:10px;border-radius:3px;border:1.5px solid var(--sc);border-top-width:3.5px}
+.hr .chip .sg-open{--sc:var(--hr-doing)}
+.hr .chip .sg-stall{--sc:var(--hr-warn)}
+.hr .chip .ag{width:16px;height:10px}
+.hr .chip .ag .al{fill:none;stroke:currentColor;stroke-width:1.5;stroke-dasharray:3 2}
+.hr .chip .ag .ah{fill:currentColor}
+.hr .chip .ng{display:inline-block;width:8px;height:8px;border-radius:2px;transform:rotate(45deg);background:var(--hr-todo)}
+.hr .chip .ng.hot{background:var(--hr-warn)}
+.hr .chip .ng.bad{background:var(--hr-mark)}
+/* the words after a count are left out in a narrow window: the list of that count has them */
+@media (max-width:1500px){.hr .chip .cx{display:none}}
+/* the counts and the buttons are 1 line when they fit. When they do not fit as they are, they come closer together (t1). When
+   that is not enough, the counts of 0 lose their names (t2: the name is said when the pointer is on the count), and the
+   current step loses the words before its name. The page sets
+   t1 and t2 (fitTop). When they still do not fit, they stay closer together, in 2 lines or more */
+.hr .now.t1{gap:6px 8px}
+.hr .now.t1 .grp{gap:0}
+.hr .now.t1 .side{gap:4px}
+.hr .now.t1 .chip{padding:5px 6px;gap:5px}
+.hr .now.t1 .sep{margin:0 3px}
+.hr .now.t1 .lgbtn{padding:6px 9px}
+.hr .now.t1 .tools button{padding:4px 6px}
+.hr .now.t1 .tools .zv{min-width:44px}
+.hr .now.t1 .tools [data-act=fit]{margin-left:2px}
+.hr .now.t2 .chip.zero span{display:none}
+.hr .now.t1 .stepnm{padding:5px 6px;gap:5px}
+.hr .now.t2 .steps .lab{display:none}
+.hr .lgbtn{font-size:12px;white-space:nowrap;border-radius:9px;padding:6px 12px}
+.hr .lgbtn:hover{background:var(--hr-hover)}
+.hr .lgbtn.open{background:var(--foreground,#1d1d1f);color:var(--background,#fff)}
+.hr .failed{margin:8px 0;padding:8px 12px;border:1px solid var(--hr-warn);border-radius:8px;overflow-wrap:anywhere}
+/* under what went wrong: what the user can hand to the AI, selected with 1 click */
+.hr .failed .say{margin-top:6px;font-size:12px;color:var(--muted-foreground,#616166)}
+.hr .failed code{display:block;margin-top:3px;font-family:var(--font-mono,ui-monospace,Consolas,monospace);font-size:12px;color:var(--foreground,#1d1d1f);
+  user-select:all;background:var(--accent,rgba(118,118,128,.14));border-radius:6px;padding:5px 8px}
+/* a canvas without edges */
+.hr .vp{position:relative;height:700px;overflow:hidden;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
+  background-color:var(--background,#fff);
+  background-image:radial-gradient(circle,color-mix(in srgb,var(--foreground,#1d1d1f) 13%,transparent) 1px,transparent 1.5px)}
+.hr .vp.panning{cursor:grabbing}
+/* what can be pressed has the pointer of a finger. A box or a frame that is being dragged has the pointer of moving */
+.hr .vp.moving,.hr .vp.moving *{cursor:move}
+.hr .world{position:absolute;left:0;top:0;transform-origin:0 0}
+.hr .tools{display:flex;gap:1px}
+.hr .tools button{font-size:13px;min-height:26px;border-radius:7px;padding:4px 8px}
+.hr .tools button:hover{background:var(--hr-hover)}
+.hr .tools button[aria-pressed=true]{background:var(--foreground,#1d1d1f);color:var(--background,#fff)}
+.hr .tools button[aria-pressed=true] .ib{fill:color-mix(in srgb,var(--background,#fff) 30%,transparent);stroke:currentColor}
+.hr .tools .zv{min-width:50px;justify-content:center;font-size:12px;font-variant-numeric:tabular-nums}
+.hr .tools [data-act=fit]{margin-left:6px}
+.hr .tools button svg{display:block;width:27px;height:18px}
+.hr .tools .il.thin{stroke-width:1.1}
+.hr .tools .il{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.hr .tools .ih{fill:currentColor}
+.hr .tools .ib{fill:color-mix(in srgb,var(--hr-todo) 22%,transparent);stroke:var(--hr-todo);stroke-width:1.2}
+.hr .stat{position:absolute;left:12px;bottom:10px;z-index:6;font-size:12px;padding:5px 10px;border-radius:10px;box-shadow:var(--hr-sh-1);
+  background:var(--hr-glass);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);color:var(--muted-foreground,#616166);max-width:calc(100% - 16px)}
+.hr .stat b{color:var(--foreground,#1d1d1f)}
+.hr .stat.bad{box-shadow:var(--hr-sh-1),inset 0 0 0 1px var(--hr-warn)}
+.hr .stat.bad b.n{color:var(--hr-warn)}
+.hr .stat[hidden]{display:none}
+.hr .stat button{font:inherit;cursor:pointer;border:0;background:none;color:inherit;padding:0 2px;text-decoration:underline dotted;text-underline-offset:3px}
+.hr .stat button.act{background:var(--foreground,#1d1d1f);border-radius:4px}
+.hr .stat button.act,.hr .stat button.act b,.hr .stat.bad button.act b.n{color:var(--background,#fff)}
+.hr .stat button:hover{background:var(--hr-hover);border-radius:4px}
+/* the time of the diagram lies at the bottom right of the canvas. When a new diagram is made, the button that loads it takes
+   the place of the time: nothing on the canvas moves, and the goal can still be read. While the panel on the right is open,
+   the button is beside the panel, at its bottom left corner. Where there is no room for it there (the panel of the
+   alternatives, a narrow canvas), it lies over the bottom of the panel, and the panel leaves room for it (under) */
+.hr .corner{position:absolute;right:12px;bottom:10px;z-index:6;display:flex;align-items:center;cursor:auto}
+.hr .corner.over{z-index:8}
+.hr .docs.under{padding-bottom:52px}
+.hr .built{font-size:11px;color:var(--muted-foreground,#616166);padding:4px 10px;border-radius:10px;
+  box-shadow:var(--hr-sh-0);background:var(--hr-glass);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+.hr .built[hidden],.hr .fresh[hidden]{display:none}
+.hr .fresh{font:inherit;font-size:13px;font-weight:600;cursor:pointer;
+  white-space:nowrap;border:0;border-radius:999px;padding:6px 14px;background:var(--foreground,#1d1d1f);color:var(--background,#fff);box-shadow:var(--hr-sh-2)}
+.hr .fresh:hover{background:var(--hr-on-hover)}
+.hr .edge.mark{stroke:var(--hr-mark) !important;stroke-width:3.2;opacity:1 !important}
+.hr .box.mark,.hr .frame.mark,.hr .tmark{outline:3px solid var(--hr-mark);outline-offset:2px}
+/* a frame is a branch; a branch inside a branch is a frame inside a frame */
+.hr .frame{position:absolute;z-index:1;background:var(--muted,#f3f3f6);border-radius:16px}
+.hr .frame.even{background:var(--background,#fff);box-shadow:var(--hr-sh-0)}
+/* a frame or a box whose children are alternatives: 1 of them is chosen */
+.hr .frame.pick{border:1.5px dashed color-mix(in srgb,var(--hr-ask) 60%,transparent)}
+.hr .card.pick{outline:1.5px dashed color-mix(in srgb,var(--hr-ask) 60%,transparent);outline-offset:-1.5px}
+.hr .fhead{position:absolute;left:0;right:0;top:0;padding:10px 14px 0;cursor:pointer;border-radius:16px}
+.hr .fhead .mk{margin:5px 0 0}
+.hr .fhead .bt{display:flex;gap:6px;align-items:flex-start;font-weight:600;font-size:15px}
+.hr .fhead .ft{min-width:0;overflow-wrap:anywhere}
+.hr .frame:not(.d1) .fhead .bt{font-size:13px}
+.hr .fhead .why{font-size:12px;color:var(--muted-foreground,#616166);overflow-wrap:anywhere}
+.hr .bar{display:flex;height:4px;border-radius:2px;overflow:hidden;margin:6px 0 3px;background:var(--border,rgba(0,0,0,.11))}
+.hr .bar i{display:block;height:100%}
+.hr .cnt{font-size:11px;color:var(--muted-foreground,#616166)}
+/* folding a frame: the mark left of its name puts what is inside into 1 box. The mark points down when the frame is open */
+.hr .fold{flex:none;position:relative;font:inherit;font-size:0;line-height:1;width:20px;height:20px;padding:0;cursor:pointer;border:0;border-radius:6px;
+  background:transparent;color:inherit}
+.hr .fold::before{content:"";position:absolute;left:6px;top:5px;width:6px;height:6px;border-right:1.8px solid currentColor;border-bottom:1.8px solid currentColor;
+  transform:rotate(45deg)}
+.hr .fold[aria-expanded=false]::before{left:5px;top:6px;transform:rotate(-45deg)}
+.hr .fold:hover{background:var(--hr-hover)}
+.hr .foldbox .mk,.hr .morebox .mk{margin:4px 0 0}
+/* the branches side by side that are not shown: 1 box, in the shape of a frame. A click on the box lists them in the panel */
+.hr .frame.more{border:1px dashed var(--ring,#8e8e93);background:transparent;box-shadow:none}
+/* a row of branches that goes on in the next line: the dotted line around it is where its arrows end and start */
+.hr .around{position:absolute;z-index:1;border:1.5px dashed var(--hr-line);border-radius:20px;pointer-events:none}
+.hr.focus .around:not(.on){opacity:.26}
+.hr .around.on{outline:none}
+/* the way from the goal to the branch that the diagram shows */
+.hr .crumb{position:absolute;left:12px;top:calc(var(--hr-over,0px) + 10px);z-index:6;display:flex;flex-wrap:wrap;gap:2px;align-items:center;max-width:calc(100% - 24px);
+  cursor:auto;font-size:13px;border-radius:10px;padding:4px 8px;color:var(--muted-foreground,#616166);box-shadow:var(--hr-sh-1);
+  background:var(--hr-glass);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+.hr .crumb[hidden]{display:none}
+.hr .crumb button{font:inherit;cursor:pointer;border:0;background:none;color:var(--foreground,#1d1d1f);padding:2px 6px;border-radius:6px;text-align:left;
+  overflow-wrap:anywhere}
+.hr .crumb button:hover{background:var(--hr-hover)}
+.hr .crumb b{color:var(--foreground,#1d1d1f);padding:2px 6px;font-weight:600;overflow-wrap:anywhere}
+/* a project that has no item yet: 1 or 2 lines under the diagram say what to do first. They go with the diagram as the
+   screen moves, at the size of the words of the page */
+.hr .guide{position:absolute;z-index:4;width:max-content;max-width:min(560px,calc(100% - 32px));translate:-50% 0;font-size:14px;line-height:1.5;
+  text-align:center;color:var(--muted-foreground,#616166);pointer-events:none}
+.hr .guide[hidden]{display:none}
+.hr svg.edges{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none;z-index:2}
+.hr .edge{fill:none;stroke:var(--hr-line);stroke-width:1.6}
+.hr .edge.cut,.hr .edge.stall{stroke:var(--hr-warn)}
+.hr .edge.work{stroke:var(--hr-doing)}
+.hr .edge.work.stall{stroke:var(--hr-warn)}
+.hr .edge.carry,.hr .edge.cut{stroke-dasharray:7 4}
+.hr .edge.dep{stroke-dasharray:2 4}
+.hr .edge.on{stroke-width:2.6;opacity:1;outline:none}   /* the line around what is related is for boxes: around an arrow it would be a rectangle */
+.hr .edge.step{stroke-width:2.6}
+.hr .mh-n{fill:var(--hr-line)}.hr .mh-b{fill:var(--hr-doing)}.hr .mh-w{fill:var(--hr-warn)}
+.hr .box{position:absolute;z-index:3;width:204px;cursor:pointer}
+.hr .box.dragging{z-index:5;box-shadow:0 14px 34px rgba(0,0,0,.26)}
+.hr .goalbox{width:max-content;max-width:520px;overflow-wrap:anywhere;background:var(--foreground,#1d1d1f);color:var(--background,#fff);border-radius:14px;
+  padding:10px 18px;font-size:17px;font-weight:600;cursor:pointer;box-shadow:var(--hr-sh-1)}
+/* the goal is nearly black: under the pointer it is 1 step lighter, as the other boxes that are pressed are 1 step darker */
+.hr .goalbox:hover{background:var(--hr-on-hover)}
+.hr .goalbox .hint{display:block;font-size:11px;font-weight:400;margin-top:1px}
+.hr .goalbox .lab,.hr .goalbox .hint{color:color-mix(in srgb,var(--background,#fff) 66%,transparent)}
+/* after the goal changed: when, and the goal before it, struck through */
+.hr .goalbox .gch{display:block;font-size:12px;font-weight:600;margin-top:4px;color:color-mix(in srgb,var(--background,#fff) 80%,transparent)}
+.hr .goalbox .gpre{display:block;font-size:12px;font-weight:400;text-decoration:line-through;color:color-mix(in srgb,var(--background,#fff) 72%,transparent)}
+/* the branches held or dropped after the goal changed: 1 box in a step, in the shape of a frame, with a row for each */
+.hr .frame.more.old{border-color:color-mix(in srgb,var(--hr-hold) 70%,transparent);background:color-mix(in srgb,var(--hr-hold) 6%,transparent)}
+.hr .morebox .ol{display:block;font-size:12px;line-height:1.45;color:var(--foreground,#1d1d1f);margin:0 0 4px}
+.hr .morebox .ol>span{display:flex;flex-wrap:wrap;gap:2px 4px;align-items:baseline;margin:0 0 3px}
+.hr .morebox .ol .g{flex:none;align-self:center}
+.hr .docs .gh{margin:0 0 10px}
+.hr .docs .gh s{color:var(--muted-foreground,#616166)}
+.hr .card{background:var(--card,#fff);color:var(--card-foreground,inherit);border-radius:10px;padding:8px 10px;box-shadow:var(--hr-sh-1)}
+.hr .card.mini{position:relative;padding:5px 8px;cursor:pointer;box-shadow:var(--hr-sh-0)}
+.hr .card.mini .t{font-weight:400;font-size:12px}
+.hr .s-todo,.hr .s-other{--st:var(--hr-todo)}.hr .s-doing{--st:var(--hr-doing)}.hr .s-done{--st:var(--hr-done)}
+.hr .s-dropped{--st:var(--hr-dropped)}.hr .s-ask{--st:var(--hr-ask)}.hr .s-hold{--st:var(--hr-hold)}
+.hr .s-ask.card{background:color-mix(in srgb,var(--hr-ask) 8%,var(--card,#fff))}
+.hr .ct{display:flex;gap:6px;align-items:flex-start}
+.hr .t{font-weight:600;overflow-wrap:anywhere;min-width:0}
+.hr .s-dropped>.own .t,.hr .kid.s-dropped .kt{text-decoration:line-through;font-weight:400;color:var(--muted-foreground,#616166)}
+/* the mark of a status: told apart by how the circle is filled, not by the colour alone */
+.hr .g{flex:none;width:12px;height:12px;border-radius:50%;margin-top:3px;border:2px solid var(--st);background:transparent}
+.hr .g-doing{background:linear-gradient(90deg,var(--st) 50%,transparent 50%)}
+.hr .g-done{background:var(--st)}
+.hr .g-done.claim{background:transparent}
+.hr .g-ask{border-radius:2px;background:var(--st)}
+.hr .g-hold{border-style:dotted}
+.hr .g-dropped{background:var(--st);opacity:.55}
+.hr .nx{font-size:12px;color:var(--muted-foreground,#616166);margin:3px 0 0 18px;overflow-wrap:anywhere}
+/* what to do next is shown in 3 lines at most: the details of the box have all of it */
+.hr .nxt,.hr .fhead .why{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}
+.hr .mk{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0 0 18px}
+/* a mark with words. The words in the colour of a status are mixed with the colour of the other words: they stand out 4.5 to 1 or more */
+.hr .m{font-size:11px;border-radius:5px;padding:1px 6px;background:var(--accent,rgba(118,118,128,.14));color:var(--muted-foreground,#616166);overflow-wrap:anywhere}
+.hr .m.id{font-family:var(--font-mono,ui-monospace,Consolas,monospace);background:none;padding:1px 0}
+.hr .m.num{color:color-mix(in srgb,var(--hr-done) 75%,var(--foreground,#1d1d1f));background:color-mix(in srgb,var(--hr-done) 13%,transparent)}
+.hr .m.warn{color:color-mix(in srgb,var(--hr-warn) 75%,var(--foreground,#1d1d1f));background:color-mix(in srgb,var(--hr-warn) 14%,transparent)}
+.hr .m.carry,.hr .m.out{color:var(--foreground,#1d1d1f)}
+.hr .m.pick{color:color-mix(in srgb,var(--hr-ask) 75%,var(--foreground,#1d1d1f));background:color-mix(in srgb,var(--hr-ask) 12%,transparent);font-weight:600}
+/* how a branch was sorted after the goal changed: of the goal before (waiting, held, dropped), or going on (kept, checked again) */
+.hr .m.sort{color:color-mix(in srgb,var(--hr-hold) 70%,var(--foreground,#1d1d1f));background:color-mix(in srgb,var(--hr-hold) 15%,transparent);font-weight:600}
+.hr .m.sort.go{color:color-mix(in srgb,var(--hr-doing) 75%,var(--foreground,#1d1d1f));background:color-mix(in srgb,var(--hr-doing) 12%,transparent)}
+.hr .kids{margin:6px 0 0 5px;border-left:1.5px solid var(--border,rgba(0,0,0,.11));padding-left:8px;display:flex;flex-direction:column;gap:3px}
+.hr .kid{position:relative;display:flex;gap:6px;align-items:flex-start;font-size:12px;border-radius:5px;padding:1px 3px;flex-wrap:wrap}
+.hr .kid .g{width:10px;height:10px;margin-top:3px}
+.hr .kid .kt{flex:1 1 60px;min-width:0;overflow-wrap:anywhere}
+.hr .kid .mk{margin:0;flex-basis:100%;padding-left:16px}
+/* a session: a line in the colour of its state along its top */
+.hr .ses{background:var(--card,#fff);border-radius:12px;padding:8px 12px 7px;font-size:12px;box-shadow:var(--hr-sh-1);
+  background-image:linear-gradient(var(--sc,var(--ring,#8e8e93)),var(--sc,var(--ring,#8e8e93)));background-size:100% 3px;background-repeat:no-repeat}
+.hr .ses.open{--sc:var(--hr-doing)}
+.hr .ses.stall{--sc:var(--hr-warn);background-size:100% 3px,auto;background-repeat:no-repeat,repeat;background-image:linear-gradient(var(--sc),var(--sc)),
+  repeating-linear-gradient(135deg,color-mix(in srgb,var(--hr-warn) 12%,var(--card,#fff)) 0 6px,var(--card,#fff) 6px 12px)}
+.hr .ses.cut{--sc:var(--hr-warn);box-shadow:none;border:1px dashed var(--hr-warn)}
+.hr .ses.done{--sc:var(--hr-done)}
+.hr .ses .sid{font-family:var(--font-mono,ui-monospace,Consolas,monospace);font-size:11px;font-weight:700;overflow-wrap:anywhere}
+.hr .ses .st{overflow-wrap:anywhere}
+.hr .ses .sm{font-size:11px;color:var(--muted-foreground,#616166);margin-top:2px}
+.hr .ses .mk{margin:4px 0 0}
+.hr .stub,.hr .pilebtn,.hr .foldbox,.hr .morebox{font-size:12px;border:0;color:var(--muted-foreground,#616166);border-radius:8px;padding:6px 10px;
+  background:var(--accent,rgba(118,118,128,.14))}
+/* what is pressed and has no other change under the pointer is 1 step darker there */
+.hr .stub:hover,.hr .pilebtn:hover,.hr .foldbox:hover,.hr .morebox:hover{background:var(--hr-hover-fill)}
+.hr .pile .piled{display:flex;flex-direction:column;gap:5px;margin-top:6px}
+.hr .pile .piled[hidden]{display:none}
+/* zoomed out, the colour of a status and the names of the branches can still be read */
+.hr.far .box.card{background:color-mix(in srgb,var(--st) 28%,var(--card,#fff))}
+.hr.far .box.ses{background:color-mix(in srgb,var(--sc,#999) 22%,var(--card,#fff))}
+.hr.far .frame.d1>.fhead .bt{font-size:calc(14px*var(--inv,1));line-height:1.15;white-space:nowrap}
+.hr.far .frame.d1>.fhead .why,.hr.far .frame.d1>.fhead .bar,.hr.far .frame.d1>.fhead .cnt{visibility:hidden}
+/* only what is related to the chosen box stays bright */
+.hr.focus .card:not(.on):not(.self)>.own,.hr.focus .kid:not(.on):not(.self),.hr.focus .ses:not(.on):not(.self),
+.hr.focus .pile:not(.on)>.pilebtn,.hr.focus .stub,.hr.focus .foldbox:not(.on),.hr.focus .morebox:not(.on),.hr.focus .fhead:not(.on):not(.self),.hr.focus .goalbox{opacity:.26}
+.hr.focus .edge:not(.on){opacity:.1}
+.hr .on{outline:2px solid var(--ring,#8e8e93);outline-offset:1px}
+.hr .self{outline:2.5px solid var(--foreground,#1d1d1f);outline-offset:1px}
+.hr .fhead.on,.hr .fhead.self{outline-offset:-2px}
+.hr .on[data-rel]::after{content:attr(data-rel);position:absolute;top:-10px;right:6px;font-size:11px;font-weight:600;line-height:1.5;
+  padding:0 6px;border-radius:999px;background:var(--foreground,#1d1d1f);color:var(--background,#fff);white-space:nowrap;z-index:2}
+.hr .fhead.on[data-rel]::after{top:2px}
+/* the details of an item or a session, in the panel on the right. Under the alternatives of an item, a line parts them from
+   what is above (.sub). Under the details of a step is how to work in it */
+.hr .det h4{margin:0 0 2px;font-size:16px;font-weight:600;overflow-wrap:anywhere}
+.hr .det dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:3px 8px}
+.hr .det dt{color:var(--muted-foreground,#616166);white-space:nowrap}
+.hr .det dd{margin:0;overflow-wrap:anywhere;min-width:0}
+.hr .docs .q{border-left:3px solid var(--hr-ask);padding-left:8px;margin:0 0 6px;overflow-wrap:anywhere}
+.hr .pf{display:block;font-family:var(--font-mono,ui-monospace,Consolas,monospace);font-size:11px;color:var(--muted-foreground,#616166);margin-bottom:3px;overflow-wrap:anywhere}
+/* the command to hand to the AI, in the details. Under a finding of the list of the findings: the words to hand to the AI */
+.hr .det .cmd,.hr .fl .cmd{margin-top:8px;padding-top:6px;border-top:1px solid var(--border,rgba(0,0,0,.11));color:var(--muted-foreground,#616166);font-size:11px}
+.hr .det .cmd code,.hr .fl .cmd code{display:block;font-family:var(--font-mono,ui-monospace,Consolas,monospace);font-size:12px;color:var(--popover-foreground,#1d1d1f);user-select:all;
+  overflow-wrap:anywhere;background:var(--accent,rgba(118,118,128,.14));border-radius:6px;padding:5px 8px;margin-top:4px}
+/* the button that copies the command, on the line of its name */
+.hr .det .cmd .cp,.hr .fl .cmd .cp{float:right;margin:-3px 0 0 8px;font:inherit;font-size:11px;cursor:pointer;border:0;border-radius:999px;padding:3px 10px;
+  background:var(--accent,rgba(118,118,128,.14));color:var(--popover-foreground,#1d1d1f)}
+.hr .det .cmd .cp:hover,.hr .fl .cmd .cp:hover{background:var(--hr-hover-fill)}
+/* a small picture of an artifact, above the link to its file */
+.hr .th{display:block;max-width:100%;max-height:96px;margin:2px 0;border:1px solid var(--border,rgba(0,0,0,.11));border-radius:4px;background:var(--card,#fff)}
+/* in the details of an alternative: the button that shows all the alternatives side by side, in the colors of their mark */
+.hr .det .tocmp{display:block;width:100%;margin:2px 0 8px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;border:0;border-radius:999px;padding:5px 12px;
+  color:color-mix(in srgb,var(--hr-ask) 75%,var(--foreground,#1d1d1f));background:color-mix(in srgb,var(--hr-ask) 12%,transparent)}
+.hr .det .tocmp:hover{background:color-mix(in srgb,var(--hr-ask) 20%,transparent)}
+.hr .det .tocmp:active{background:color-mix(in srgb,var(--hr-ask) 28%,transparent)}
+.hr .det.sub{border-top:1px solid var(--border,rgba(0,0,0,.11));padding-top:10px;margin-top:10px}
+.hr .det.sub h4{font-size:15px}
+.hr .det+details{margin-top:10px}
+.hr .docs{position:absolute;right:10px;top:calc(var(--hr-over,0px) + 10px);bottom:10px;width:min(400px,calc(100% - 20px));z-index:7;overflow:auto;cursor:auto;
+  user-select:text;-webkit-user-select:text;color:var(--popover-foreground,#1d1d1f);border-radius:16px;padding:14px 16px 16px;font-size:13px;
+  box-shadow:var(--hr-sh-2);background:var(--hr-glass-thick);-webkit-backdrop-filter:blur(28px) saturate(1.6);backdrop-filter:blur(28px) saturate(1.6)}
+.hr .docs[hidden]{display:none}
+.hr .docs .dh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.hr .docs .dh b{font-size:17px;font-weight:700}
+.hr .docs .dh button,.hr .docs .bk button{font:inherit;font-size:12px;cursor:pointer;border:0;background:var(--accent,rgba(118,118,128,.14));color:inherit;
+  border-radius:999px;padding:4px 12px}
+.hr .docs .dh button:hover,.hr .docs .bk button:not(:disabled):hover{background:var(--hr-hover-fill)}
+.hr .docs .bk{margin-bottom:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+/* beside the button back to a list: the buttons to the rows before and after the one whose details are shown, and where it is */
+.hr .docs .bk .nav{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted-foreground,#616166);font-variant-numeric:tabular-nums}
+.hr .docs .bk .nav button:disabled{opacity:.4;cursor:default}
+/* back in a list: the row whose details were shown */
+.hr .docs .fl li.came{outline:2.5px solid var(--foreground,#1d1d1f);outline-offset:1px}
+.hr .docs details{border-top:1px solid var(--border,rgba(0,0,0,.11));padding:8px 0}
+.hr .docs summary{cursor:pointer;font-weight:600;overflow-wrap:anywhere;border-radius:6px}
+.hr .docs summary:hover{background:var(--hr-hover)}
+.hr .docs .md{overflow-wrap:anywhere}
+.hr .docs .md h5{font-size:15px;margin:8px 0 2px}
+.hr .docs .md h6{font-size:13px;margin:8px 0 2px}
+.hr .docs .md p{margin:4px 0}
+.hr .docs .md ul,.hr .docs .md ol{margin:4px 0;padding-left:18px;overflow-wrap:anywhere}
+.hr .docs .md ol{padding-left:22px}
+.hr .docs .md li>ul,.hr .docs .md li>ol{margin:2px 0}
+/* a list in the panel: each row is a card */
+.hr .docs .fl{list-style:none;margin:8px 0 0;padding:0;overflow-wrap:anywhere}
+.hr .docs .fl li{margin:0 0 8px;padding:10px 12px;border-radius:12px;background:var(--card,#fff);box-shadow:var(--hr-sh-0)}
+.hr .docs .fl li[data-go],.hr .docs .fl li[data-into]{cursor:pointer}
+.hr .docs .fl li[data-go]:hover,.hr .docs .fl li[data-into]:hover{background:var(--hr-hover)}
+/* in a row of a list: what the item is in, what to do next, the marks, the question */
+.hr .docs .fl .up{color:var(--muted-foreground,#616166);font-size:12px;overflow-wrap:anywhere}
+.hr .docs .fl .mk{margin:2px 0}
+.hr .docs .fl .q{margin:4px 0}
+.hr .docs .fl .ct b{min-width:0;overflow-wrap:anywhere}
+/* in a row of a list, a long text (what to do next, the question and the recommendation, the alternatives, what was decided)
+   is cut after 2 lines: the details of the row have all of it. The link to the comparison page is below it, and is not cut */
+.hr .docs .fl .cl{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
+.hr .docs .ps{color:var(--muted-foreground,#616166);font-size:12px;margin:0 0 6px;overflow-wrap:anywhere}
+.hr .docs a{color:inherit;text-decoration:underline}
+.hr .docs a:not(.pg):hover{background:var(--hr-hover);border-radius:3px}
+.hr .docs a:hover>.th,.hr .cmp .shot:hover{filter:brightness(.92)}
+/* the link to the comparison page, under a question and in the details: in the colors of the mark of a question, on its own line */
+.hr .docs .pg{display:block;width:fit-content;margin-top:5px;font-size:12px;font-weight:600;text-decoration:none;border-radius:999px;padding:4px 12px;
+  color:color-mix(in srgb,var(--hr-ask) 75%,var(--foreground,#1d1d1f));background:color-mix(in srgb,var(--hr-ask) 12%,transparent)}
+.hr .docs .pg:hover{background:color-mix(in srgb,var(--hr-ask) 20%,transparent)}
+.hr .det dd .pg{margin-top:0}
+/* in a document: code, a table that is wider than the panel moves sideways inside it, a quote */
+.hr .docs .md code{font-family:var(--font-mono,ui-monospace,Consolas,monospace);font-size:12px;background:var(--accent,rgba(118,118,128,.14));border-radius:3px;padding:0 3px}
+.hr .docs .md pre{margin:6px 0;padding:6px 8px;background:var(--accent,rgba(118,118,128,.14));border-radius:8px;overflow-x:auto;line-height:1.4}
+.hr .docs .md pre code{background:none;padding:0;white-space:pre;overflow-wrap:normal}
+.hr .docs .md .tw{overflow-x:auto;margin:6px 0}
+.hr .docs .md table{border-collapse:collapse;font-size:12px}
+.hr .docs .md th,.hr .docs .md td{border:1px solid var(--border,rgba(0,0,0,.11));padding:2px 6px;text-align:left;vertical-align:top;min-width:5em}
+.hr .docs .md th{background:var(--accent,rgba(118,118,128,.14))}
+.hr .docs .md blockquote{margin:6px 0;padding-left:8px;border-left:3px solid var(--border,rgba(0,0,0,.11));color:var(--muted-foreground,#616166)}
+.hr .docs .md hr{border:0;border-top:1px solid var(--border,rgba(0,0,0,.11));margin:8px 0}
+/* the alternatives of an item, side by side: the panel is as wide as the canvas, and each alternative is 1 column. The first row
+   is what each alternative is. Below it, each row holds the pictures or the short md files of the same name, and the last row
+   the other files */
+.hr .docs.wide{width:calc(100% - 20px)}
+.hr .cmp{display:grid;grid-template-columns:repeat(var(--n,2),minmax(230px,1fr));gap:8px 10px;overflow-x:auto;padding-bottom:4px}
+.hr .opt{min-width:0;border-radius:12px;padding:12px;background:var(--card,#fff);box-shadow:var(--hr-sh-0);
+  background-image:linear-gradient(var(--st),var(--st));background-size:100% 3px;background-repeat:no-repeat}
+.hr .opt h5{margin:0;font-size:15px;display:flex;gap:6px;align-items:flex-start;overflow-wrap:anywhere}
+.hr .opt h5 span{min-width:0}
+.hr .opt p{margin:4px 0;overflow-wrap:anywhere}
+.hr .opt .mk{margin:4px 0 0}
+.hr .cmp .rn{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;padding-top:8px;min-width:0;
+  border-top:1px solid var(--border,rgba(0,0,0,.11));font-size:12px}
+.hr .cmp .rn span{min-width:0;overflow-wrap:anywhere;font-family:var(--font-mono,ui-monospace,Consolas,monospace)}
+.hr .cmp .rn button{flex:none;font:inherit;cursor:pointer;border:0;border-radius:999px;padding:3px 12px;
+  background:var(--accent,rgba(118,118,128,.14));color:inherit}
+.hr .cmp .rn button:hover,.hr .flip .fh>button:hover{background:var(--hr-hover-fill)}
+.hr .cmp figure{margin:0;min-width:0}
+.hr .cmp .shot{display:block;max-width:100%;height:auto;border:1px solid var(--border,rgba(0,0,0,.11));border-radius:4px;background:var(--card,#fff);cursor:zoom-in}
+.hr .cmp figcaption,.hr .cmp .file{font-size:11px;overflow-wrap:anywhere;margin-top:3px}
+/* a short md of an alternative: its text as a document, with the link to its file under it */
+.hr .cmp .mdc{min-width:0;padding:4px 10px 8px;border:1px solid var(--border,rgba(0,0,0,.11));border-radius:4px;background:var(--card,#fff)}
+/* a long md is cut at 320 px (MD_HIGH), and fades out at its bottom. The button of its row shows all of it, in every alternative */
+.hr .cmp .mdc .md{max-height:320px;overflow:hidden}
+.hr .cmp .mdc.cut .md{-webkit-mask-image:linear-gradient(#000 80%,transparent);mask-image:linear-gradient(#000 80%,transparent)}
+.hr .cmp .mdc.whole .md{max-height:none;-webkit-mask-image:none;mask-image:none}
+.hr .cmp .file .why{color:var(--muted-foreground,#616166)}
+.hr .cmp .none.file{flex-direction:column;gap:2px;padding:6px 8px;text-align:center}
+.hr .cmp .none,.hr .flip .none{display:flex;align-items:center;justify-content:center;min-height:60px;border:1px dashed var(--border,rgba(0,0,0,.2));border-radius:4px;
+  color:var(--muted-foreground,#616166);font-size:12px}
+/* the pictures of 1 row over each other, as large as the canvas: 1 alternative is shown at a time, in the same place */
+.hr .flip{position:absolute;left:10px;right:10px;top:calc(var(--hr-over,0px) + 10px);bottom:10px;z-index:9;display:flex;flex-direction:column;gap:8px;
+  color:var(--popover-foreground,#1d1d1f);border-radius:16px;padding:12px 16px 14px;font-size:13px;box-shadow:var(--hr-sh-2);background:var(--hr-glass-thick);
+  -webkit-backdrop-filter:blur(28px) saturate(1.6);backdrop-filter:blur(28px) saturate(1.6)}
+.hr .flip[hidden]{display:none}
+.hr .flip .fh{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;min-width:0}
+.hr .flip .nm{min-width:0;overflow-wrap:anywhere;font-family:var(--font-mono,ui-monospace,Consolas,monospace);font-size:12px;color:var(--muted-foreground,#616166)}
+.hr .flip .seg{display:inline-flex;flex-wrap:wrap;gap:2px;max-width:100%;border-radius:14px;padding:2px;background:var(--accent,rgba(118,118,128,.14))}
+.hr .flip .seg button{display:inline-flex;gap:6px;align-items:center;max-width:24em;min-width:0;font:inherit;cursor:pointer;border:0;border-radius:12px;
+  padding:4px 12px;background:none;color:inherit}
+.hr .flip .seg button span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hr .flip .seg button .g{margin-top:0}
+.hr .flip .seg button:not(.cur):hover{background:var(--hr-hover)}
+.hr .flip .seg button.cur{background:var(--foreground,#1d1d1f);color:var(--background,#fff)}
+.hr .flip .ky{margin-left:auto;font-size:12px;color:var(--muted-foreground,#616166)}
+.hr .flip .fh>button{font:inherit;font-size:12px;cursor:pointer;border:0;border-radius:999px;padding:4px 12px;background:var(--accent,rgba(118,118,128,.14));color:inherit}
+.hr .flip .stage{flex:1;min-height:0;display:grid;grid-template:100%/100%;overflow:hidden;cursor:pointer;border-radius:10px;
+  border:1px solid var(--border,rgba(0,0,0,.11));background:var(--card,#fff)}
+.hr .flip .stage:hover{background:var(--hr-hover)}
+.hr .flip .stage>*{grid-area:1/1;width:100%;height:100%;min-height:0;box-sizing:border-box;object-fit:contain;visibility:hidden}
+.hr .flip .stage>.none{border:0}
+.hr .flip .stage>.cur{visibility:visible}
+/* the legend: its button opens it under the buttons, in the upper right corner, in 2 columns. It is never wider or higher than
+   the canvas: in a narrow window the columns go below each other, and in a low window the legend is moved up and down inside
+   itself. The arrows of the legend stay bright when a box is chosen */
+.hr .foot{position:absolute;z-index:10;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-start;max-width:calc(100% - 24px);overflow:auto;
+  padding:12px 16px 14px;font-size:12px;color:var(--foreground,#1d1d1f);border-radius:14px;box-shadow:var(--hr-sh-2);background:var(--hr-glass-thick);
+  -webkit-backdrop-filter:blur(28px) saturate(1.6);backdrop-filter:blur(28px) saturate(1.6)}
+.hr .foot[hidden]{display:none}
+.hr .foot .lgc{display:flex;flex-direction:column;gap:6px}
+.hr .foot .lgh{font-size:11px;font-weight:600;color:var(--muted-foreground,#616166)}
+.hr .foot .lgc .lgh:not(:first-child){margin-top:8px}
+.hr .foot .lg{display:inline-flex;gap:8px;align-items:center}
+.hr .foot .lg .g{margin:0}
+.hr .foot svg{width:34px;height:10px;overflow:visible}
+.hr .foot .ar{display:inline-block;width:30px;height:13px;border:1.5px dashed var(--hr-line);border-radius:5px}
+.hr.focus .foot .edge{opacity:1}
+/* finding an item or a session: the button with the magnifying glass at the start of the group of the buttons. The field and
+   the candidates open under that group, where the legend opens. A candidate found in another text than its name has a part of
+   that text under it, in 2 lines at most */
+.hr .fdbtn{font:inherit;cursor:pointer;border:0;background:transparent;color:inherit;display:inline-flex;align-items:center;justify-content:center;
+  flex:none;width:28px;height:28px;padding:0;border-radius:9px}
+.hr .fdbtn:hover{background:var(--hr-hover)}
+.hr .fdbtn.open{background:var(--foreground,#1d1d1f);color:var(--background,#fff)}
+.hr .fdbtn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
+.hr .find{position:absolute;z-index:10;display:flex;flex-direction:column;gap:6px;width:min(400px,calc(100% - 24px));padding:10px;border-radius:14px;
+  font-size:13px;color:var(--popover-foreground,#1d1d1f);box-shadow:var(--hr-sh-2);background:var(--hr-glass-thick);
+  -webkit-backdrop-filter:blur(28px) saturate(1.6);backdrop-filter:blur(28px) saturate(1.6)}
+.hr .find[hidden]{display:none}
+.hr .find input{font:inherit;font-size:14px;width:100%;border:0;border-radius:9px;padding:7px 10px;outline:none;color:inherit;
+  background:var(--card,#fff);box-shadow:inset 0 0 0 1px var(--border,rgba(0,0,0,.11))}
+.hr .find input:focus{box-shadow:inset 0 0 0 2px var(--foreground,#1d1d1f)}
+.hr .find ul{list-style:none;margin:0;padding:0;overflow:auto;min-height:0}
+.hr .find ul:empty{display:none}
+.hr .find li{padding:6px 8px;border-radius:9px;cursor:pointer;overflow-wrap:anywhere}
+.hr .find li:hover{background:var(--hr-hover)}
+.hr .find li.cur{background:var(--foreground,#1d1d1f);color:var(--background,#fff)}
+.hr .find li.cur .fx{color:inherit;opacity:.75}
+.hr .find li.cur mark{background:color-mix(in srgb,var(--hr-warn) 55%,transparent)}
+.hr .find .fn{display:flex;gap:6px;align-items:flex-start}
+.hr .find .fn b{font-weight:600}
+.hr .find .sg{flex:none;display:inline-block;width:12px;height:10px;margin-top:4px;border-radius:3px;border:1.5px solid var(--sc);border-top-width:3.5px}
+.hr .find .sg-open{--sc:var(--hr-doing)}.hr .find .sg-stall{--sc:var(--hr-warn)}.hr .find .sg-done{--sc:var(--hr-done)}
+.hr .find .fx{margin:2px 0 0 18px;font-size:12px;color:var(--muted-foreground,#616166);display:-webkit-box;-webkit-box-orient:vertical;
+  -webkit-line-clamp:2;line-clamp:2;overflow:hidden}
+.hr .find mark{color:inherit;background:color-mix(in srgb,var(--hr-warn) 24%,transparent);border-radius:2px}
+.hr .find .fs{font-size:11px;color:var(--muted-foreground,#616166);padding:0 4px}
+.hr .find .fs:empty{display:none}
+/* while it is pressed, what can be pressed is 1 step darker than under the pointer (the rule at the top of the styles). What is
+   open or chosen is black: under the pointer and while it is pressed it is 1 step lighter, and its words stay white */
+.hr .chip:active,.hr .stepnm:active,.hr .tools button:active,.hr .lgbtn:active,.hr .fdbtn:active,.hr .fold:active,.hr .crumb button:active,
+.hr .stat button:active,.hr .docs summary:active,.hr .docs .fl li[data-go]:active,.hr .docs .fl li[data-into]:active,.hr .docs a:not(.pg):active,
+.hr .find li:active,.hr .flip .seg button:not(.cur):active,.hr .flip .stage:active{background:var(--hr-down)}
+.hr .stub:active,.hr .pilebtn:active,.hr .foldbox:active,.hr .morebox:active,.hr .docs .dh button:active,.hr .docs .bk button:not(:disabled):active,
+.hr .det .cmd .cp:active,.hr .fl .cmd .cp:active,.hr .cmp .rn button:active,.hr .flip .fh>button:active{background:var(--hr-down-fill)}
+.hr .chip.c-ask:not(.zero):active,.hr .docs .pg:active{background:color-mix(in srgb,var(--hr-ask) 28%,transparent)}
+.hr .chip.c-error:active{background:color-mix(in srgb,var(--hr-mark) 28%,transparent)}
+.hr .docs a:active>.th,.hr .cmp .shot:active{filter:brightness(.86)}
+.hr .chip.act:hover,.hr .chip.c-ask.act:not(.zero):hover,.hr .chip.c-error.act:hover,.hr .stepnm.act:hover,.hr .lgbtn.open:hover,.hr .fdbtn.open:hover,
+.hr .tools button[aria-pressed=true]:hover,.hr .stat button.act:hover,.hr .find li.cur:hover,.hr .flip .seg button.cur:hover{background:var(--hr-on-hover)}
+.hr .chip.act:active,.hr .chip.c-ask.act:not(.zero):active,.hr .chip.c-error.act:active,.hr .stepnm.act:active,.hr .lgbtn.open:active,.hr .fdbtn.open:active,
+.hr .tools button[aria-pressed=true]:active,.hr .stat button.act:active,.hr .find li.cur:active,.hr .flip .seg button.cur:active,
+.hr .goalbox:active,.hr .fresh:active{background:var(--hr-on-down)}
+/* what a click shows comes in a short movement, and what a click closes goes in one: the page has closed it already, and a copy of
+   it (.ghost) fades away. Without movement (the computer is set to less movement, or ?anim=0) the root has no .mo */
+@keyframes hr-in-side{from{opacity:0;transform:translateX(28px)}}
+@keyframes hr-out-side{to{opacity:0;transform:translateX(28px)}}
+@keyframes hr-in-pop{from{opacity:0;transform:scale(.92)}}
+@keyframes hr-out-pop{to{opacity:0;transform:scale(.96)}}
+@keyframes hr-in-drop{from{opacity:0;transform:translateY(-8px) scale(.97)}}
+@keyframes hr-in-fade{from{opacity:0}}
+@keyframes hr-out-drop{to{opacity:0;transform:translateY(-8px) scale(.97)}}
+@keyframes hr-out-fade{to{opacity:0}}
+.hr .ghost{pointer-events:none}
+.hr.mo .docs{animation:hr-in-side var(--hr-ms) var(--hr-ease)}
+.hr.mo .docs.ghost{animation:hr-out-side calc(var(--hr-ms)*.7) ease-in forwards}
+/* the panel shows something else: what it showed fades in 80 ms (.4), and what it shows now comes in the 120 ms after that */
+.hr.mo .docs.ghost.swap{animation:hr-out-fade calc(var(--hr-ms)*.4) ease-in forwards}
+.hr.mo .docs.swapped>*{animation:hr-in-fade calc(var(--hr-ms)*.6) ease-out calc(var(--hr-ms)*.4) backwards}
+/* the legend, the field that finds and the finished items close in 140 ms (.7), as the panel does */
+.hr.mo .foot.ghost,.hr.mo .find.ghost{animation:hr-out-drop calc(var(--hr-ms)*.7) ease-in forwards}
+.hr.mo .piled.ghost{animation:hr-out-fade calc(var(--hr-ms)*.7) ease-in forwards}
+/* what is not related to the box under the pointer or chosen turns dim, and bright again, in 120 ms (.6) */
+.hr.mo .card>.own,.hr.mo .kid,.hr.mo .ses,.hr.mo .pilebtn,.hr.mo .stub,.hr.mo .foldbox,.hr.mo .morebox,.hr.mo .fhead,.hr.mo .goalbox,
+.hr.mo .edge,.hr.mo .around{transition:opacity calc(var(--hr-ms)*.6) ease-out}
+.hr.mo .flip{animation:hr-in-pop var(--hr-ms) var(--hr-ease)}
+.hr.mo .flip.ghost{animation:hr-out-pop calc(var(--hr-ms)*.6) ease-in forwards}
+.hr.mo .fresh{animation:hr-in-pop var(--hr-ms) var(--hr-ease)}
+.hr.mo .foot,.hr.mo .find{transform-origin:100% 0;animation:hr-in-drop var(--hr-ms) var(--hr-ease)}
+.hr.mo .piled{animation:hr-in-fade var(--hr-ms) ease-out}
+</style>
+</head>
+<body>
+<div class="hr" id="hr">
+  <div class="now" id="now">
+    <div class="grp counts" id="counts"></div>
+    <div class="grp side">
+      <button class="fdbtn" id="fdbtn" aria-expanded="false" aria-controls="find"></button>
+      <button class="lgbtn" id="lgbtn" aria-expanded="false"></button>
+      <div class="tools" id="tools">
+        <button data-act="out">−</button><button data-act="one" class="zv" id="zv">100%</button><button data-act="in">+</button>
+        <button data-act="fit"></button><button data-act="reset"></button><button data-act="around"></button>
+      </div>
+    </div>
+  </div>
+  <div class="vp" id="vp">
+    <div class="world" id="world">
+      <svg class="edges" id="edges" aria-hidden="true"><defs>
+        <marker id="hr-m-n" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="mh-n"/></marker>
+        <marker id="hr-m-b" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="mh-b"/></marker>
+        <marker id="hr-m-w" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="mh-w"/></marker>
+      </defs><g id="edges-g"></g></svg>
+    </div>
+    <div class="crumb" id="crumb" hidden></div>
+    <div class="guide" id="guide" hidden></div>
+    <div class="docs" id="docs" hidden></div>
+    <div class="stat" id="stat" hidden></div>
+    <div class="corner" id="corner"><span class="built" id="built"></span><button class="fresh" id="fresh" hidden></button></div>
+  </div>
+  <div class="foot" id="foot" hidden></div>
+  <div class="find" id="find" hidden><input id="fdin" type="text" autocomplete="off" spellcheck="false" role="combobox"
+    aria-autocomplete="list" aria-controls="fdl" aria-expanded="false"><ul id="fdl" role="listbox"></ul><div class="fs" id="fds"></div></div>
+  <div class="flip" id="flip" hidden></div>
+</div>
+<script type="application/json" id="branchrail-data"></script>
+<script>
+(function(){
+const slot=document.getElementById('branchrail-data'), raw=slot?slot.textContent.trim():'';
+if(!raw)return;   /* the template as it is: `branchrail build` puts the data in */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let UI={};
+/* A text of the page in the language of the data, with {name} filled in. sayH is the same text for use inside HTML */
+const say=(k,v)=>String(UI[k]===undefined?k:UI[k]).replace(/\{(\w+)\}/g,(m,n)=>v&&v[n]!==undefined?v[n]:m);
+const sayH=(k,v)=>esc(say(k,v));
+/* What went wrong, and under it the words that the user can hand to the AI. The texts of the page may not be there yet */
+function failed(error){const note=document.createElement('div'), what=String(error&&error.message||error);note.className='failed';
+  note.textContent=String(UI.failed||'The map could not be drawn: {error}').replace('{error}',()=>what);
+  const ask=document.createElement('div'), code=document.createElement('code');ask.className='say';
+  ask.textContent=String(UI['say-to-ai']||'Words to hand to the AI');
+  code.textContent=String(UI['failed-ask']||'The map could not be drawn ({error}). Fix the errors of branchrail check, then make the map '
+    +'again with branchrail build').replace('{error}',()=>what);
+  ask.appendChild(code);note.appendChild(ask);
+  $('hr').insertBefore(note,$('vp'));$('stat').dataset.error=String(error&&error.stack||error);}
+try{
+const D=JSON.parse(raw), SL=D.labels.status;UI=D.labels.ui;
+const KEEP_S=3, ROOT='';   /* ROOT stands for the goal: no item has an empty ID */
+const KNOWN=['todo','doing','done','dropped','ask','hold'], CLOSED=new Set(['done','dropped']);
+const stName=s=>SL[s]||s, ri=id=>'i:'+id, rs=id=>'s:'+id;   /* an item and a session are told apart by the start of their reference */
+const when=s=>{const m=/^(\d{4}-\d\d-\d\d)T(\d\d:\d\d)/.exec(s||'');return m?m[1]+' '+m[2]:String(s||'');};
+const ms=s=>{const v=Date.parse(s);return isNaN(v)?null:v;};
+const Q=new URLSearchParams(location.search);
+/* What the diagram shows at most, whatever the size of the records: the boxes and the rows inside the boxes, counted together.
+   A branch with an item that waits for a decision is opened up to the second number, another branch up to the first.
+   Of the branches side by side in a frame, and of the unfinished items directly in a frame, KEEP are shown when there are
+   more than KEEP+1. ?budget=40,80 opens the page with other numbers (?budget=40: both are 40) */
+const ASKED=(Q.get('budget')||'').split(',').map(Number).filter(v=>v>0);
+const BUDGET=ASKED[0]||60, BUDGET_ASK=ASKED.length?Math.max(BUDGET,ASKED[1]||0):100, KEEP=14;
+document.documentElement.lang=D.lang;
+if(D.goal)document.title=D.goal+' - Branchrail';
+
+/* ---------- the data. What the records decide is decided already: the branch of a session, the frames,
+   the items that are ready or carried over, the sessions without an update, the lists above the diagram ---------- */
+const IT=D.items.map(x=>({id:x.id,p:x.parent===null?ROOT:x.parent,t:x.title,s:x.status,step:!!x.step,why:x.purpose||'',reason:x.reason||'',next:x.next||'',
+  q:x.question||'',rec:x.recommendation||'',ev:x.evidence||[],out:x.artifacts||[],log:x.history||[],after:x.after||[],frame:!!x.frame,
+  left:!!x.carried,pick:!!x.pick,guide:x.guide||null,texts:x.texts||{},long:x.long||{},page:x.page||'',pageAsks:!!x.page_asks,
+  sort:x.sort||'',kids:[]}));
+/* The changes of the goal, the oldest first (none: it never changed). After the last change of a condition or of the goal,
+   a branch of the goal before waits to be sorted (wait), or was kept, checked again, held or dropped (x.sort) */
+const GH=D.goal_history||[], GLAST=GH.length?GH[GH.length-1]:null;
+const OLD=new Set(['hold','drop']), OLD_ROWS=6;   /* sorted away: in 1 box of the step, that names OLD_ROWS of them */
+/* The texts by the words of the data, each named whole so that the names of the texts can be checked against the list */
+const SORT_SAY={wait:()=>sayH('sort-wait'),keep:()=>sayH('sort-keep'),recheck:()=>sayH('sort-recheck'),
+  hold:()=>sayH('sort-hold'),drop:()=>sayH('sort-drop')};
+const GOAL_SAY={reword:(day,id)=>sayH('goal-reword',{day}),condition:(day,id)=>sayH('goal-condition',{day,id}),
+  change:(day,id)=>sayH('goal-change',{day,id})};
+const GOAL_LINE_SAY={reword:day=>sayH('goal-history-reword',{day}),condition:day=>sayH('goal-history-condition',{day}),
+  change:day=>sayH('goal-history-change',{day})};
+const sortMark=x=>SORT_SAY[x.sort]?`<span class="m sort${['keep','recheck'].includes(x.sort)?' go':''}">${SORT_SAY[x.sort]()}</span>`:'';
+/* In the box of the goal, after the last change: when, and the goal before it, struck through (a rewording: when only) */
+const goalChange=()=>!GLAST||!GOAL_SAY[GLAST.word]?'':`<span class="gch">${GOAL_SAY[GLAST.word](GLAST.time.slice(5,10),GLAST.item||'-')}</span>`
+  +(GLAST.word==='reword'||!GLAST.before?'':`<span class="gpre">${esc(GLAST.before)}</span>`);
+/* Beside goal.md in the panel: each change of the goal, the newest first, with the branches that it held or dropped and why.
+   A click on one of them shows its box */
+const goalHistory=()=>`<details open><summary>${sayH('goal-history',{n:GH.length})}</summary>`+[...GH].reverse().map(c=>{
+  const rows=(c.away||[]).filter(a=>byId.has(a.id)).map(a=>{const x=byId.get(a.id);
+    return `<li data-go="${esc(ri(x.id))}"><div class="ct ${cls(x)}">${gl(x)}<b>${esc(x.id)} ${esc(x.t)}</b></div>`
+      +`<div class="mk"><span class="m sort">${sayH(a.word==='hold'?'sort-hold':'sort-drop')}</span></div><div class="up">${esc(a.reason)}</div></li>`;}).join('');
+  return `<div class="gh"><b>${(GOAL_LINE_SAY[c.word]||(()=>''))(c.time.slice(5,10))}</b>${c.item?` ${esc(c.item)}`:''}`
+    +`<span class="pf">${esc(when(c.time)+' '+c.session)}</span><div>${esc(c.goal)}</div>${c.before?`<div><s>${esc(c.before)}</s></div>`:''}`
+    +(c.why?`<div class="ps">${sayH('goal-why',{why:c.why})}</div>`:'')
+    +(c.under?`<div class="ps">${sayH('goal-under',{n:c.under.length,ids:c.under.join(say('join'))})}</div>`:'')
+    +(rows?`<ul class="fl">${rows}</ul>`:'')+'</div>';}).join('')+'</details>';
+const SES=D.sessions.map((s,i)=>({id:s.id,t:s.title,why:s.purpose||'',from:s.started||'',to:s.ended||'',cut:s.closed==='cut'||!!s.cut,cutWhy:s.cut||'',
+  home:s.home===null?ROOT:s.home,open:!!s.open,idle:s.idle||0,stall:!!s.stall,touched:s.updated||[],left:s.carried||[],
+  wt:s.worktree||'',br:s.branch||'',ho:s.handover||[],ord:i}));
+const byId=new Map(IT.map(x=>[x.id,x])), sById=new Map(SES.map(s=>[s.id,s]));
+IT.forEach(x=>{if(byId.has(x.p))byId.get(x.p).kids.push(x);});
+/* The first session that carried an item over, and how many times in a row it has been carried over */
+IT.forEach(x=>{const c=x.log.find(h=>h.word==='carry');x.from=c?c.session:'';x.carries=0;
+  for(let i=x.log.length-1;i>=0&&x.log[i].word==='carry';i--)x.carries++;});
+/* What `check` found, by the item or session it is about */
+const FOUND=new Map();
+D.findings.forEach(f=>{if(f.id===undefined)return;const r=byId.has(f.id)?ri(f.id):sById.has(f.id)?rs(f.id):null;if(!r)return;
+  if(!FOUND.has(r))FOUND.set(r,[]);FOUND.get(r).push(f);});
+const found=r=>FOUND.get(r)||[], noEv=x=>found(ri(x.id)).some(f=>f.code==='evidence-none');
+/* The project has no item yet, only its steps: a guide under the diagram says what to do first */
+const EMPTY=!IT.some(x=>!x.step);
+/* The differences between the records and git, and the decisions of the last days: both are lists above the diagram */
+const DRIFT=D.findings.filter(f=>f.git), DECIDED=D.decisions||[];
+const OPEN_DAYS=2;   /* the recent decisions, by day: the newest days that have decisions are open, the others folded */
+/* An artifact file: where it is from this page, whether it is a picture, and the link that opens it */
+const art=f=>'../artifacts/'+f.split('/').map(encodeURIComponent).join('/'), isPic=f=>/\.(svg|png|jpe?g|gif|webp|avif|bmp)$/i.test(f);
+const fileLink=f=>`<a href="${esc(art(f))}" target="_blank" rel="noopener">${esc(f)}</a>`;
+/* The md artifacts of the alternatives that are in the data with their texts, by their places: the short ones */
+const TEXT=new Map(IT.flatMap(x=>Object.entries(x.texts)));
+/* The md artifacts of the alternatives that are not: [their number of characters (0: not counted), long (longer than the limit
+   of 1 file) or over (the md files of the alternative are longer than their limit together)]. Under its name, the page says why */
+const SHORTENED=new Map(IT.flatMap(x=>Object.entries(x.long))), [TEXT_MAX,TEXTS_MAX]=D.text_limits||[4000,12000];
+const digits=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,',');
+const whyName=f=>{const w=SHORTENED.get(f);if(!w)return '';const [n,k]=w;
+  return `<div class="why">${k==='over'?sayH('compare-over',{n:digits(n),limit:digits(TEXTS_MAX)})
+    :n?sayH('compare-long',{n:digits(n),limit:digits(TEXT_MAX)}):sayH('compare-long-big',{limit:digits(TEXT_MAX)})}</div>`;};
+/* The children of this item are alternatives to compare */
+const picks=x=>x.pick&&x.kids.length>0;
+const desc=x=>x.kids.flatMap(k=>[k,...desc(k)]);
+/* What is not on the screen as itself, made again each time the boxes are made. HID: a branch that is not shown, with the 1 box
+   that stands for it and the others. MORE: such a box, with the frame it is in and its branches. REST: an unfinished item that
+   is not shown, with the box at the bottom of its frame that holds it */
+const HID=new Map(), MORE=new Map(), REST=new Map();
+/* What an item, a frame, or the 1 box of the branches that are not shown is in (undefined: the goal is in nothing) */
+const above=q=>q===ROOT?undefined:byId.has(q)?byId.get(q).p:MORE.has(q)?MORE.get(q).p:undefined;
+/* Is a inside b (b itself, or below it)? */
+const within=(a,b)=>{for(let q=a;q!==undefined;q=above(q))if(q===b)return true;return false;};
+const topOf=x=>{let q=x;while(q.p!==ROOT)q=byId.get(q.p);return q;};
+/* The place, in the order of all sessions, of the first session inside a branch (Infinity: no session yet) */
+const firstSes=id=>{const s=SES.find(s=>within(s.home,id));return s?s.ord:Infinity;};
+/* The box or frame on the screen that an item is in */
+const keyOf=id=>{let q=byId.get(id);if(q.frame)return 'frame:'+id;while(q.p!==ROOT&&!byId.get(q.p).frame)q=byId.get(q.p);return 'item:'+q.id;};
+/* The item whose box an item is in: itself, when it has a box of its own or is a frame */
+const cardOf=id=>byId.get(keyOf(id).replace(/^\w+:/,''));
+/* The names of what an item is in, from the top */
+const pathOf=x=>{const a=[];for(let q=x.p;q!==ROOT&&byId.has(q);q=byId.get(q).p)a.unshift(byId.get(q).t);return a.join(' › ');};
+const allDone=x=>x.after.every(a=>byId.get(a).s==='done');
+const isOpen=x=>!CLOSED.has(x.s)||x.kids.some(isOpen);
+const lastSes=x=>{const l=x.log.filter(h=>h.word!=='carry');return l.length?sById.get(l[l.length-1].session)||null:null;};
+const sesState=s=>s.stall?say('idle-days',{n:s.idle}):s.open?say('ses-open'):s.cut?say('ses-cut'):say('ses-done');
+/* The order in which branches are opened, and in which they are shown when not all are: a branch with an item that waits for a
+   decision, one with a session in progress, one that is not finished, a finished one. Inside each of these, the latest update
+   first. The time of an update is used only for this choice: the places in the diagram do not come from it */
+const ASKS=new Set(), RUNS=new Set(), LAST=new Map(), READY=new Set(D.top.ready);
+const upFrom=(id,f)=>{for(let q=id;q!==ROOT&&byId.has(q);q=byId.get(q).p)f(q);};
+IT.forEach(x=>{const t=x.log.reduce((m,h)=>Math.max(m,ms(h.time)||0),0);if(x.s==='ask')upFrom(x.id,q=>ASKS.add(q));
+  upFrom(x.id,q=>{if(t>(LAST.get(q)||0))LAST.set(q,t);});});
+SES.forEach(s=>{if(s.open)upFrom(s.home,q=>RUNS.add(q));});
+const GRADE=new Map(IT.filter(x=>x.frame).map(x=>[x.id,ASKS.has(x.id)?0:RUNS.has(x.id)?1:isOpen(x)?2:3]));
+const byRank=(a,b)=>GRADE.get(a.id)-GRADE.get(b.id)||(LAST.get(b.id)||0)-(LAST.get(a.id)||0);
+
+/* ---------- what is in a box ---------- */
+/* The marks of an item. In the head of a frame (head): only that its children are alternatives, its artifacts, and what `check` found */
+function marks(x,head){const m=[], other=found(ri(x.id)).filter(f=>f.code!=='evidence-none').length;
+  if(x.sort) m.push(sortMark(x));
+  if(picks(x)) m.push(`<span class="m pick">${sayH('pick-one')}</span>`);
+  if(!head) x.ev.forEach(e=>{if(e.label)m.push(`<span class="m num">${esc(e.label)}</span>`);});
+  if(x.out.length) m.push(`<span class="m out">${sayH('artifacts-n',{n:x.out.length})}</span>`);
+  if(noEv(x)) m.push(`<span class="m warn">${sayH('no-evidence')}</span>`);
+  if(other) m.push(`<span class="m warn">${sayH('findings-n',{n:other})}</span>`);
+  if(head) return m.length?`<div class="mk">${m.join('')}</div>`:'';
+  if(sById.has(x.from)&&!CLOSED.has(x.s)) m.push(`<span class="m carry">${sayH('carried-from',{id:x.from})}</span>`);
+  if(x.carries>=2&&!CLOSED.has(x.s)) m.push(`<span class="m warn">${sayH('carried-times',{n:x.carries})}</span>`);
+  if(x.s==='todo'&&!allDone(x)) m.push(`<span class="m">${sayH('waits-for',{ids:x.after.filter(a=>byId.get(a).s!=='done').join(say('join'))})}</span>`);
+  const ls=lastSes(x); if(x.s==='doing'&&ls&&ls.stall) m.push(`<span class="m warn">${sayH('idle-days',{n:ls.idle})}</span>`);
+  m.push(`<span class="m id">${esc(x.id)}</span>`);return `<div class="mk">${m.join('')}</div>`;}
+const sk=x=>KNOWN.includes(x.s)?x.s:'other';
+const cls=x=>`s-${sk(x)}`, gl=x=>`<i class="g g-${sk(x)}${noEv(x)?' claim':''}"></i>`;
+const kid=x=>`<div class="kid ${cls(x)}" data-ref="${esc(ri(x.id))}">${gl(x)}<span class="kt">${esc(x.t)}</span>${marks(x)}</div>`;
+const cardIn=x=>`<div class="own"><div class="ct">${gl(x)}<span class="t">${esc(x.t)}</span></div>`
+  +(x.next?`<div class="nx nxt">${sayH('next',{text:x.next})}</div>`:'')+(x.s==='ask'&&x.q?`<div class="nx">${sayH('question',{text:x.q})}</div>`:'')+marks(x)+'</div>'
+  +(x.kids.length?`<div class="kids">${x.kids.map(kid).join('')}</div>`:'');
+const sesIn=s=>`<span class="sid">${esc(s.id)}</span> <span class="st">${esc(s.t)}</span><div class="sm">${esc(sesState(s))}${s.left.length?sayH('ses-carried',{n:s.left.length}):''}</div>`
+  +(found(rs(s.id)).length?`<div class="mk"><span class="m warn">${sayH('findings-n',{n:found(rs(s.id)).length})}</span></div>`:'');
+/* The shares of the statuses of some items as a bar, and under it how many are done, dropped and left.
+   A dropped item is not work that is left: the bar leaves it out, and a branch where all is done or dropped is all green */
+function barIn(all){const n=s=>all.filter(q=>sk(q)===s).length, closed=n('done'), dropped=n('dropped'), open=all.length-closed-dropped;
+  const seg=['done','doing','ask','hold','todo','other'].map(s=>n(s)?`<i style="flex:${n(s)};background:var(--hr-${s==='other'?'todo':s})"></i>`:'').join('');
+  return `<div class="bar">${seg}</div><div class="cnt">${dropped?sayH('counts-dropped',{closed,dropped,open}):sayH('counts',{closed,open})}</div>`;}
+/* The head of a frame. A frame inside the branch that the diagram shows has the mark that folds it or opens it where it is.
+   That branch itself, the frames above it and the branches beside it have none */
+function headIn(x){const sub=x.next?say('next',{text:x.next}):x.why, fo=folded.has(x.id);
+  return `<div class="bt ${cls(x)}">${x.id!==VR&&within(x.id,VR)?`<button class="fold" data-fold="${esc(x.id)}" title="${fo?sayH('fold-show'):sayH('fold-hide')}" aria-expanded="${!fo}">${fo?'▸':'▾'}</button>`:''}${gl(x)}<span class="ft">${esc(x.t)}</span></div>`
+    +(sub?`<div class="why">${esc(sub)}</div>`:'')+marks(x,true)+barIn(desc(x));}
+/* What 1 box says about the branches it stands for: the sessions, the branches inside, the items that wait for a decision */
+function insideIn(all,inner,ss){const run=ss.filter(s=>s.open).length, br=inner.filter(q=>q.frame).length, ask=all.filter(q=>q.s==='ask').length;
+  const stall=ss.filter(s=>s.stall).length, parts=[say('folded-sessions',{n:ss.length})+(run?say('folded-running',{n:run}):''),br?say('folded-branches',{n:br}):''].filter(Boolean).join(say('join'));
+  return esc(parts)+(ask||stall?`<div class="mk">${ask?`<span class="m warn">${sayH('folded-ask',{n:ask})}</span>`:''}${stall?`<span class="m warn">${sayH('folded-stalled',{n:stall})}</span>`:''}</div>`:'');}
+/* The 1 box inside a folded frame. It says only what the head of the frame does not. A click on it opens only that branch */
+function foldIn(x){const all=desc(x);return `${sayH('folded')}<br>`+insideIn(all,all,SES.filter(s=>within(s.home,x.id)));}
+/* The outermost folded frame that an item is in (null: none) */
+const foldTop=id=>{let top=null;for(let q=id;q&&q!==ROOT&&byId.has(q);q=byId.get(q).p)if(folded.has(q)&&byId.get(q).frame)top=q;return top;};
+/* The 1 box of the branches that are not shown, when an item is in one of those branches (null: it is not) */
+const hidTop=id=>{let top=null;for(let q=id;q&&q!==ROOT&&byId.has(q);q=byId.get(q).p)if(HID.has(q))top=HID.get(q);return top;};
+/* Where an arrow to a box or frame ends when that is not on the screen as itself: inside a branch that is not shown, at the 1 box
+   of those branches. Inside a folded frame, at that frame. An unfinished item that is not shown: at the box that holds it */
+const vkey=k=>{const i=k.indexOf(':'), kind=k.slice(0,i), id=k.slice(i+1);if(!['ses','item','frame'].includes(kind))return k;
+  const home=kind==='ses'?sById.get(id).home:id, h=hidTop(home);if(h)return 'frame:'+h;
+  const t=foldTop(home);return t&&!(kind==='frame'&&t===id)?'frame:'+t:kind==='item'&&REST.has(id)?REST.get(id):k;};
+
+/* ---------- the canvas, the boxes, the frames ---------- */
+const root=$('hr'), vp=$('vp'), world=$('world'), gE=$('edges-g');
+const embedded=window.self!==window.top, NS='http://www.w3.org/2000/svg';
+const CW=204, GUT=28, COLGAP=32;
+/* A long row of branches goes on in the next line. Of the numbers of lines, the one is taken whose row fits into the
+   smallest shape of WIDE to HIGH: the window is not looked at, so the same records give the same places in every window.
+   The lines are LINEGAP apart. The row of the steps stays 1 line. ?wrap=0 opens the page with every row in 1 line */
+const WRAP=Q.get('wrap')!=='0', WIDE=16, HIGH=9, LINEGAP=40, ROUND=12;
+/* The boxes below the sessions of a frame (the unfinished items, and the boxes that hold the others) go on in lines too, when
+   1 column of them is higher than CAP: at 100%, boxes that high are all on a page 752 high. The columns are COLGAP apart,
+   the lines CELLGAP. ?wrap=0 leaves them in 1 column */
+const CAP=720, CELLGAP=28;
+/* A frame whose sessions are higher than CAP has the boxes below its sessions on the left of them, SIDEGAP apart, at the
+   height of the session in progress. ?side=0 leaves them below the sessions */
+const SIDE=Q.get('side')!=='0', SIDEGAP=48;
+/* An arrow into those boxes goes up or down in the room between them and the sessions. ?gap=0 draws
+   it from the other end, beside the sessions */
+const GAP=Q.get('gap')!=='0';
+const boxes=new Map(), frames=new Map(), L=new Map(), expanded=new Set(), openPiles=new Set();
+let edges=[], z=1, tx=0, ty=0, pinned=null, drag=null;
+/* The branch that the diagram shows. At first it is the goal: the whole diagram. A click on the 1 box of a folded branch makes
+   it that branch. Then the branch is open, the frames above it are their heads only, and the branches beside it are 1 box each */
+let VR=ROOT;
+/* Is this a frame above the branch that the diagram shows? */
+const upOf=fid=>VR!==ROOT&&fid!==VR&&within(VR,fid);
+/* Where the screen was, and how far it was zoomed, when the diagram went into a branch: kept with the frame that it showed
+   then, for the frames above the branch that it shows now, while the page is open */
+const CAMS=new Map();
+/* Where the boxes were dragged to, and which frames were folded or opened by hand, are kept in the browser, for this file.
+   The places are kept for each branch that the diagram shows */
+const KEY='branchrail-map:'+location.pathname, placeKey=()=>VR===ROOT?KEY:KEY+':at:'+VR;
+let P=new Map();
+const loadPlaces=()=>{P=new Map();try{P=new Map(JSON.parse(localStorage.getItem(placeKey())||'[]'));}catch(_){}};
+const save=()=>{try{localStorage.setItem(placeKey(),JSON.stringify([...P]));}catch(_){}};
+/* A frame is finished when it is closed, everything in it is closed, and no session in it is in progress. Such a frame
+   starts folded, and so does a branch of the goal before that waits to be sorted: its head and its mark stay */
+const finished=x=>!isOpen(x)&&!SES.some(s=>s.open&&within(s.home,x.id));
+const FIN=new Set(IT.filter(x=>x.frame&&(finished(x)||x.sort==='wait')).map(x=>x.id)), folded=new Set();
+let HAND={}; try{const h=JSON.parse(localStorage.getItem(KEY+':fold')||'{}');if(h&&typeof h==='object'&&!Array.isArray(h))HAND=h;}catch(_){}
+const saveFold=()=>{try{localStorage.setItem(KEY+':fold',JSON.stringify(HAND));}catch(_){}};
+/* Whether an arrow goes around a box that is on the way of its last part. Chosen with a button, and kept in the browser.
+   ?around=0 or ?around=1 opens the page with it off or on */
+let AROUND=true; try{const v=localStorage.getItem(KEY+':around');if(v!==null)AROUND=v!=='0';}catch(_){}
+if(Q.get('around'))AROUND=Q.get('around')!=='0';
+/* ?fold=B2,E opens the page with only those frames folded (top: every frame directly under the goal. -: no frame).
+   The limit and what was done by hand are not used then */
+const FOLD=Q.get('fold')?Q.get('fold').split(','):null;
+/* What the limit counts: the boxes, and the rows inside the boxes that are on the screen. With the diagram of a branch, only
+   those inside that branch: the boxes of the branches beside it come on top of the limit */
+const inVR=b=>VR===ROOT||within(b.fr,VR);
+const counted=()=>[...boxes.values()].filter(inVR).length
+  +[...world.querySelectorAll('.kid')].filter(e=>!e.closest('[hidden]')&&inVR(boxes.get(e.closest('.box').dataset.key))).length;
+/* Which frames are folded when the diagram shows the branch `id`. Every frame that is not that branch, not inside it and not
+   above it is folded. A finished frame is folded. The frames directly below `id` (under the goal: directly below the frames
+   under it, which are the steps) are 1 box each at first. Then they are opened one by
+   one, in the order of byRank, and so are the branches inside an opened one. A branch that would bring what is shown over the
+   limit stays 1 box, and after 4 of those no other is tried. What was done by hand comes before this: a frame opened by hand
+   is open and is counted, a frame folded by hand stays folded */
+function setView(id){VR=id;loadPlaces();folded.clear();
+  if(VR!==ROOT)IT.forEach(x=>{if(x.frame&&!within(x.id,VR)&&!within(VR,x.id))folded.add(x.id);});
+  const inView=IT.filter(x=>x.frame&&x.id!==VR&&within(x.id,VR)), base=VR===ROOT?2:1;
+  const depth=x=>{let d=0;for(let q=x.id;q!==VR;q=byId.get(q).p)d++;return d;};
+  if(FOLD){const named=new Set(FOLD);if(named.has('top'))IT.forEach(x=>{if(x.p===ROOT)named.add(x.id);});
+    inView.forEach(x=>{if(named.has(x.id))folded.add(x.id);});render();}
+  else{inView.forEach(x=>{if(HAND[x.id]===1||(HAND[x.id]!==0&&(depth(x)>=base||FIN.has(x.id))))folded.add(x.id);});
+    const order=inView.filter(x=>folded.has(x.id)&&!FIN.has(x.id)&&HAND[x.id]!==1).sort(byRank), full=new Set();
+    render();
+    for(let tries=0;tries<80&&full.size<4;tries++){
+      const c=order.find(x=>folded.has(x.id)&&!full.has(x.id)&&frames.has(x.id));   /* on the screen now, as 1 box */
+      if(!c)break;folded.delete(c.id);render();
+      if(counted()>(GRADE.get(c.id)===0?BUDGET_ASK:BUDGET)){folded.add(c.id);full.add(c.id);render();}}}
+  drawCrumb();}
+
+function add(key,kind,fr,ref,c,html){const el=document.createElement('div');el.className='box '+c;el.dataset.key=key;if(ref)el.dataset.ref=ref;
+  el.innerHTML=html;world.appendChild(el);const b={key,kind,fr,ref,el,x:0,y:0,w:0,h:0};boxes.set(key,b);return b;}
+/* Inside a frame: the sessions from the oldest, a branch that started after a session below that session, side by side with the others that did. Then the items that are not finished, then the finished ones */
+function build(fid,depth,parent){
+  const n={id:fid,parent,depth,bands:[],col:[]};L.set(fid,n);
+  if(fid!==ROOT){const x=byId.get(fid), f=document.createElement('div');f.className=`frame d${depth}${depth%2?'':' even'}${picks(x)?' pick':''}${folded.has(fid)?' folded':''}${upOf(fid)?' up':''}`;f.dataset.br=fid;
+    f.innerHTML=`<div class="fhead" data-ref="${esc(ri(fid))}">${headIn(x)}</div>`;world.appendChild(f);
+    frames.set(fid,{key:'frame:'+fid,id:fid,el:f,head:f.firstChild,x:0,y:0,w:0,h:0});
+    /* A folded frame: nothing inside is made, only 1 box with the counts */
+    if(folded.has(fid)){n.col.push(add('fold:'+fid,'fold',fid,null,'foldbox',foldIn(x)));return;}}
+  /* A frame above the branch that the diagram shows: its head and, in 1 row, its branches. The frame directly above the
+     branch has all of them, the branch among them. A frame further up has only the one that the branch is in. It has no
+     session, no item, and not the box of the goal */
+  const up=upOf(fid), lone=up&&byId.get(VR).p!==fid;
+  const own=up?[]:SES.filter(s=>s.home===fid), ch=IT.filter(x=>x.p===fid&&(!lone||within(VR,x.id)));let br=ch.filter(x=>x.frame&&!x.step), cf=ch.filter(x=>x.frame), more=[];
+  /* The branches held or dropped after the last change of the goal are 1 box in the shape of a frame, at the end of the last
+     row, with a row for each: they do not stand in the way of the branches of the new goal. Not when the diagram shows
+     one of them, or a branch inside one */
+  const old=up?[]:br.filter(x=>OLD.has(x.sort)&&!within(VR,x.id));
+  if(old.length){br=br.filter(x=>!old.includes(x));cf=cf.filter(x=>!old.includes(x));old.forEach(x=>HID.set(x.id,'~'+fid));}
+  /* More than KEEP+1 branches side by side: the first KEEP in the order of byRank are shown, where they would be anyway.
+     The others are 1 box in the shape of a frame, at the end of the last row. The branch that the diagram shows is among
+     those that are shown */
+  if(br.length>KEEP+1){const keep=new Set([...br].sort((a,b)=>(up?(b.id===VR)-(a.id===VR):0)||byRank(a,b)).slice(0,KEEP).map(x=>x.id));
+    more=br.filter(x=>!keep.has(x.id));cf=cf.filter(x=>x.step||keep.has(x.id));more.forEach(x=>HID.set(x.id,'+'+fid));}
+  /* The steps stay in 1 row under the goal, in their order, whatever sessions there are */
+  const at=f=>{const t=firstSes(f.id);if(f.step)return -1;if(t===Infinity)return own.length-1;let k=-1;own.forEach((s,i)=>{if(s.ord<t)k=i;});return k;};
+  const seq=[];if(fid===ROOT&&!up)seq.push({goal:1});
+  for(let i=-1;i<own.length;i++){if(i>=0)seq.push({s:own[i]});const r=cf.filter(f=>at(f)===i);if(r.length)seq.push({row:r});}
+  let run=[], ri2=0;
+  const flush=()=>{if(!run.length)return;let hide=0;
+    if(run.length>KEEP_S){hide=run.length-KEEP_S;while(hide>0&&run.slice(0,hide).some(s=>s.open))hide--;}
+    if(hide){const o=expanded.has(fid);n.bands.push({t:'box',first:run[0],b:add(`stub:${fid}:${ri2}`,'stub',fid,null,'stub',o?sayH('older-hide',{n:hide}):sayH('older-show',{n:hide}))});if(!o)run=run.slice(hide);}
+    run.forEach(s=>n.bands.push({t:'box',s,b:add('ses:'+s.id,'ses',fid,rs(s.id),'ses '+(s.stall?'stall':s.open?'open':s.cut?'cut':'done'),sesIn(s))}));run=[];ri2++;};
+  seq.forEach(e=>{if(e.s){run.push(e.s);return;}flush();
+    if(e.goal)n.bands.push({t:'box',b:add('goal','goal',ROOT,null,'goalbox',`<span class="lab">${sayH('goal')}</span>${esc(D.goal)}${goalChange()}<span class="hint">${sayH('goal-hint')}</span>`)});
+    else{n.bands.push({t:'row',kids:e.row.map(f=>f.id)});e.row.forEach(f=>build(f.id,depth+1,fid));}});
+  flush();
+  if(more.length){const pid='+'+fid, all=more.flatMap(x=>[x,...desc(x)]), f=document.createElement('div'), rows=n.bands.filter(b=>b.t==='row');
+    MORE.set(pid,{p:fid,kids:more.map(x=>x.id),box:'more:'+fid});L.set(pid,{id:pid,parent:fid,depth:depth+1,bands:[],col:[]});rows[rows.length-1].kids.push(pid);
+    f.className=`frame d${depth+1}${depth%2?' even':''} more`;f.dataset.br=pid;
+    f.innerHTML=`<div class="fhead"><div class="bt"><span class="ft">${sayH('more-branches',{n:more.length})}</span></div>${barIn(all)}</div>`;world.appendChild(f);
+    frames.set(pid,{key:'frame:'+pid,id:pid,el:f,head:f.firstChild,x:0,y:0,w:0,h:0});
+    L.get(pid).col.push(add('more:'+fid,'more',pid,null,'morebox',`${sayH('more-hint')}<br>`+insideIn(all,more.flatMap(desc),SES.filter(s=>hidTop(s.home)===pid))));}
+  /* The box of the branches held or dropped after the goal changed: the first OLD_ROWS of them by name, each with its mark.
+     A click lists all of them in the panel, with their reasons */
+  if(old.length){const pid='~'+fid, all=old.flatMap(x=>[x,...desc(x)]), f=document.createElement('div');let rows=n.bands.filter(b=>b.t==='row');
+    if(!rows.length){n.bands.push({t:'row',kids:[]});rows=[n.bands[n.bands.length-1]];}
+    MORE.set(pid,{p:fid,kids:old.map(x=>x.id),box:'old:'+fid,old:true});L.set(pid,{id:pid,parent:fid,depth:depth+1,bands:[],col:[]});rows[rows.length-1].kids.push(pid);
+    f.className=`frame d${depth+1}${depth%2?' even':''} more old`;f.dataset.br=pid;
+    f.innerHTML=`<div class="fhead"><div class="bt"><span class="ft">${sayH('old-branches',{n:old.length})}</span></div>${barIn(all)}</div>`;world.appendChild(f);
+    frames.set(pid,{key:'frame:'+pid,id:pid,el:f,head:f.firstChild,x:0,y:0,w:0,h:0});
+    const named=`<span class="ol">${old.slice(0,OLD_ROWS).map(x=>`<span>${gl(x)}${esc(x.t)}${sortMark(x)}</span>`).join('')}`
+      +(old.length>OLD_ROWS?`<span>${sayH('old-others',{n:old.length-OLD_ROWS})}</span>`:'')+'</span>';
+    L.get(pid).col.push(add('old:'+fid,'more',pid,null,'morebox',named+insideIn(all,old.flatMap(desc),SES.filter(s=>pid===hidTop(s.home)))));}
+  const cards=up?[]:ch.filter(x=>!x.frame), cl=cards.filter(x=>!isOpen(x));let op=cards.filter(isOpen), rest=[];
+  /* More than KEEP+1 unfinished items directly in a frame: KEEP are shown, where they would be anyway, and the others are 1 box
+     that opens where it is. Shown first: waiting for a decision, in progress, carried over and not taken up, ready, the others */
+  if(op.length>KEEP+1){const g=x=>x.s==='ask'?0:x.s==='doing'?1:x.left?2:READY.has(x.id)?3:4, keep=new Set([...op].sort((a,b)=>g(a)-g(b)).slice(0,KEEP).map(x=>x.id));
+    rest=op.filter(x=>!keep.has(x.id));op=op.filter(x=>keep.has(x.id));}
+  /* A box that holds items, shown when it is clicked: the unfinished items that are not shown, and the finished ones */
+  const pile=(key,lab,l)=>{const o=openPiles.has(key);
+    n.col.push(add(key,'pile',fid,null,'pile',`<div class="pilebtn" data-lab="${esc(lab)}">${o?sayH('pile-hide',{label:lab}):sayH('pile-show',{label:lab})}</div><div class="piled"${o?'':' hidden'}>`
+      +l.map(x=>`<div class="card mini ${cls(x)}" data-ref="${esc(ri(x.id))}">${cardIn(x)}</div>`).join('')+'</div>'));};
+  op.forEach(x=>n.col.push(add('item:'+x.id,'card',fid,ri(x.id),'card '+cls(x)+(picks(x)?' pick':''),cardIn(x))));
+  if(rest.length){rest.forEach(x=>REST.set(x.id,'rest:'+fid));pile('rest:'+fid,say('rest-n',{n:rest.length}),rest);}
+  if(cl.length)pile('pile:'+fid,['done','dropped'].map(s=>{const k=cl.filter(x=>x.s===s).length;return k?say('pile-n',{label:stName(s),n:k}):'';}).filter(Boolean).join(say('join')),cl);
+}
+function render(){world.querySelectorAll('.box,.frame').forEach(e=>e.remove());boxes.clear();frames.clear();L.clear();HID.clear();MORE.clear();REST.clear();
+  build(ROOT,0,null);}
+const place=b=>{b.el.style.left=b.x+'px';b.el.style.top=b.y+'px';};
+const members=fid=>[...boxes.values()].filter(q=>within(q.fr,fid));
+const seqOf=n=>n.col.length?[...n.bands,{t:'col'}]:n.bands;
+const isStep=k=>byId.has(k)&&byId.get(k).step;
+/* The size of a frame comes from the boxes and frames that are in it now. A box dragged outwards widens its frame */
+function placeFrames(){const rect=fid=>{const n=L.get(fid), rs=[...boxes.values()].filter(q=>q.fr===fid);
+    n.bands.forEach(b=>{if(b.t==='row')b.kids.forEach(k=>rs.push(rect(k)));});
+    if(fid===ROOT)return null;const f=frames.get(fid);
+    if(rs.length){const x1=Math.min(...rs.map(q=>q.x))-GUT, x2=Math.max(...rs.map(q=>q.x+q.w))+GUT, y1=Math.min(...rs.map(q=>q.y))-n.hh, y2=Math.max(...rs.map(q=>q.y+q.h))+12;
+      Object.assign(f,{x:x1,y:y1,w:x2-x1,h:y2-y1});}
+    else Object.assign(f,{x:n.ax,y:n.ay,w:n.w,h:n.h});
+    Object.assign(f.el.style,{left:f.x+'px',top:f.y+'px',width:f.w+'px',height:f.h+'px'});return f;};
+  rect(ROOT);}
+/* The automatic layout: the sizes from the deepest frames up, the places from the top down. A box that was dragged keeps its place */
+function layout(){
+  /* The sizes are measured as they are at 100%: zoomed out, the names of the frames are larger, and the places would not be the same */
+  const far=root.classList.contains('far');root.classList.remove('far');
+  boxes.forEach(b=>{b.w=b.el.offsetWidth;b.h=b.el.offsetHeight;});
+  const G=(a,b)=>!a?0:(a.t==='box'&&b.t==='box')?28:b.t==='col'?(a.t==='row'?40:32):46;
+  const gapOf=b=>isStep(b.kids[0])?72:COLGAP;   /* between steps there is room for the arrow of their order */
+  const wide=(b,l)=>l.reduce((s,k)=>s+L.get(k).w,0)+gapOf(b)*(l.length-1), high=l=>Math.max(...l.map(k=>L.get(k).h));
+  /* The lines of a row. For each number of lines, the frames fill the lines in their order, with the widest line as narrow
+     as it can be: every width that some frames next to each other have together is tried as the width of a line, from the
+     narrowest. Then the number of lines is chosen. Of 2 that fit as well, the one with fewer lines is taken */
+  const split=b=>{const ks=b.kids, g=gapOf(b);if(!WRAP||ks.length<2||isStep(ks[0]))return [ks];
+    const ws=ks.map(k=>L.get(k).w), tried=new Set(), byCount=new Map();let best=null;
+    ws.forEach((v,i)=>{let w=0;for(let j=i;j<ws.length;j++){w+=(j>i?g:0)+ws[j];tried.add(w);}});
+    [...tried].sort((p,q)=>p-q).forEach(lim=>{const lines=[[]];let w=0;
+      ks.forEach((k,i)=>{const cur=lines[lines.length-1];if(cur.length&&w+g+ws[i]>lim+0.5){lines.push([k]);w=ws[i];}else{w+=(cur.length?g:0)+ws[i];cur.push(k);}});
+      if(!byCount.has(lines.length))byCount.set(lines.length,lines);});
+    [...byCount.keys()].sort((p,q)=>p-q).forEach(count=>{const lines=byCount.get(count);
+      const fits=Math.max(Math.max(...lines.map(l=>wide(b,l)))/WIDE,(lines.reduce((s,l)=>s+high(l),0)+LINEGAP*(lines.length-1))/HIGH);
+      if(!best||fits<best.fits-1e-6)best={fits,lines};});
+    return best.lines;};
+  /* The boxes below the sessions, in lines of `cols` boxes. The columns are counted up from 1 until the boxes are not higher
+     than CAP. That gives the number of lines, and a line gets as few boxes as that number of lines allows: 16 boxes in 4
+     lines are 4, 4, 4, 4, not 5, 5, 5, 1. A box of items that is open counts as high as it is when closed, so opening it
+     moves no box to another line. 1 column is as it was, with 12 between the boxes */
+  const shut=q=>{const p=q.kind==='pile'&&q.el.lastChild;if(!p||p.hidden)return q.h;
+    const c=q.el.cloneNode(true), t=c.firstChild;c.lastChild.hidden=true;t.textContent=say('pile-show',{label:t.dataset.lab});
+    world.appendChild(c);const h=c.offsetHeight;c.remove();return h;};
+  const cells=n=>{const k=n.col.length, of=(c,hs)=>{const lh=[], g=c>1?CELLGAP:12;for(let i=0;i<k;i+=c)lh.push(Math.max(...hs.slice(i,i+c)));
+      return {lh,g,h:lh.reduce((s,v)=>s+v,0)+g*(lh.length-1)};};
+    let c=1;if(WRAP&&k>1){const hs=n.col.map(shut);c=k;const cap=n.side?Math.max(CAP,n.hb):CAP;for(let i=1;i<k;i++)if(of(i,hs).h<=cap){c=i;break;}c=Math.ceil(k/Math.ceil(k/c));}
+    const m=of(c,n.col.map(q=>q.h));Object.assign(n,{cols:c,clh:m.lh,cg:m.g,cw:c*CW+(c-1)*COLGAP,ch:m.h});};
+  /* One depth at a time: the lines of a row need the heights of its frames, and the height of a head is measured at the
+     width of its frame. The heads of one depth are measured together */
+  const levels=[];L.forEach(n=>{(levels[n.depth]=levels[n.depth]||[]).push(n);});
+  for(let d=levels.length-1;d>=0;d--){const ns=levels[d]||[];
+    ns.forEach(n=>{let wb=0,hb=0,p=null;n.bands.forEach(b=>{hb+=G(p,b);b.rel=hb;if(b.t==='box'){b.w=b.b.w;b.h=b.b.h;}
+        else{b.lines=split(b);b.w=Math.max(...b.lines.map(l=>wide(b,l)));b.lh=b.lines.map(high);b.h=b.lh.reduce((s,v)=>s+v,0)+LINEGAP*(b.lines.length-1);}
+        wb=Math.max(wb,b.w);hb+=b.h;p=b;});
+      n.hb=hb;n.wb=wb;n.side=SIDE&&n.id!==ROOT&&n.col.length>0&&n.bands.length>0&&hb>CAP;
+      cells(n);
+      let w=n.side?wb+SIDEGAP+n.cw:Math.max(wb,n.col.length?n.cw:0);
+      if(n.id!==ROOT&&!w)w=CW;   /* a frame with nothing in it is as wide as 1 box */
+      n.w=n.id===ROOT?w:w+2*GUT;if(n.id!==ROOT)frames.get(n.id).el.style.width=n.w+'px';});
+    ns.forEach(n=>{n.hh=n.id===ROOT?0:frames.get(n.id).head.offsetHeight+8;});
+    ns.forEach(n=>{if(n.side){n.h=n.hh+Math.max(n.hb,n.ch)+12;return;}let h=n.hh,p=null;seqOf(n).forEach(b=>{h+=G(p,b);if(b.t==='box')b.h=b.b.h;
+        else if(b.t==='row'){b.lh=b.lines.map(high);b.h=b.lh.reduce((s,v)=>s+v,0)+LINEGAP*(b.lines.length-1);}
+        else b.h=n.ch;h+=b.h;p=b;});n.h=h+(n.id===ROOT?0:12);});}
+  const put=(n,x,y)=>{n.ax=x;n.ay=y;const cx=n.side?x+GUT+n.cw+SIDEGAP+n.wb/2:x+n.w/2;let cy=y+n.hh,p=null;
+    if(n.side)putSide(n,x,y);
+    (n.side?n.bands:seqOf(n)).forEach(b=>{cy+=G(p,b);if(b.t==='box'){b.b.ax=cx-b.b.w/2;b.b.ay=cy;}
+      else if(b.t==='row'){let ly=cy;b.lines.forEach((l,i)=>{let rx=cx-b.w/2;l.forEach(k=>{const c=L.get(k);put(c,rx,ly);rx+=c.w+gapOf(b);});ly+=b.lh[i]+LINEGAP;});}
+      else{let yy=cy;n.clh.forEach((lh,i)=>{let rx=cx-n.cw/2;n.col.slice(i*n.cols,(i+1)*n.cols).forEach(q=>{q.ax=rx+(CW-q.w)/2;q.ay=yy;rx+=CW+COLGAP;});
+        yy+=lh+n.cg;});}
+      cy+=b.h;p=b;});};
+  /* The boxes on the left of the sessions: their middle at the middle of the last session in progress (or of the last
+     session), as far as they stay beside the sessions */
+  const putSide=(n,x,y)=>{const x0=x+GUT, top=y+n.hh, room=Math.max(0,n.hb-n.ch);
+    const ss=n.bands.filter(b=>b.s), b=[...ss].reverse().find(b=>b.s.open)||ss[ss.length-1];
+    let yy=b?top+Math.max(0,Math.min(room,b.rel+b.h/2-n.ch/2)):top;n.clh.forEach((lh,i)=>{let rx=x0;n.col.slice(i*n.cols,(i+1)*n.cols).forEach(q=>{q.ax=rx+(CW-q.w)/2;q.ay=yy;rx+=CW+COLGAP;});yy+=lh+n.cg;});};
+  put(L.get(ROOT),0,0);
+  boxes.forEach(b=>{const p=P.get(b.key);b.x=p?p.x:Math.round(b.ax);b.y=p?p.y:Math.round(b.ay);place(b);});
+  placeFrames();root.classList.toggle('far',far);}
+
+/* ---------- the arrows ---------- */
+/* A row that goes on in the next line, and has an arrow in or out: the dotted line around all its frames, made when the
+   arrows are. The arrows of the row end and start there: 1 in from the session before, 1 out to the session after.
+   The boxes below the sessions that go on in lines have one in the same way, around those boxes (without `b`) */
+const AROUNDS=new Map();
+function aroundOf(n,i,b){const key='around:'+n.id+':'+i;
+  if(!AROUNDS.has(key)){const r=bounds(b?b.kids.map(k=>frames.get(k)):n.col), el=document.createElement('div');el.className='around';
+    Object.assign(el.style,{left:r.x-ROUND+'px',top:r.y-ROUND+'px',width:r.w+2*ROUND+'px',height:r.h+2*ROUND+'px'});world.appendChild(el);
+    AROUNDS.set(key,{key,x:r.x-ROUND,y:r.y-ROUND,w:r.w+2*ROUND,h:r.h+2*ROUND,kids:b?b.kids:[],el});}
+  return key;}
+function buildEdges(){const E=[], has=k=>k.startsWith('frame:')?frames.has(k.slice(6)):boxes.has(k), lined=b=>!!b.lines&&b.lines.length>1;
+  AROUNDS.forEach(g=>g.el.remove());AROUNDS.clear();
+  /* In a row, the 1 box of the branches that are not shown stands for all of them */
+  const refs=k=>MORE.has(k)?MORE.get(k).kids.map(ri):[ri(k)], first=k=>MORE.has(k)?Math.min(...MORE.get(k).kids.map(firstSes)):firstSes(k);
+  const inOrder=b=>{for(let j=0;j+1<b.kids.length;j++)E.push({a:'frame:'+b.kids[j],b:'frame:'+b.kids[j+1],kind:'seq',c:'step',ids:[ri(b.kids[j]),ri(b.kids[j+1])]});};
+  /* the order of the sessions, a fork, a join. Inside a step, the row of the steps has no box of the goal before it: the
+     steps are joined by the arrows of their order all the same */
+  L.forEach(n=>{const b0=n.bands[0];if(b0&&b0.t==='row'&&b0.kids.every(isStep))inOrder(b0);
+    for(let i=0;i+1<n.bands.length;i++){const a=n.bands[i], b=n.bands[i+1], ia=a.s?[rs(a.s.id)]:[], ib=b.s?[rs(b.s.id)]:[];
+    if(a.t==='box'&&b.t==='box')E.push({a:a.b.key,b:b.b.key,kind:'seq',c:a.s&&a.s.cut?'cut':'',ids:[...ia,...ib]});
+    else if(a.t==='box'){const st=b.kids.every(isStep);   /* a row of steps: the arrow goes into the first step only, and the steps are joined by the arrows of their order */
+      if(lined(b))E.push({a:a.b.key,b:aroundOf(n,i+1,b),kind:'fork',c:'',ids:[...ia,...b.kids.flatMap(refs)]});
+      else (st?b.kids.slice(0,1):b.kids).forEach(k=>E.push({a:a.b.key,b:'frame:'+k,kind:'fork',c:'',ids:[...ia,...refs(k)]}));
+      if(st)inOrder(b);}
+    /* a join comes from the branches that had a session before this one */
+    else if(b.t==='box'){const s0=b.s||b.first, ks=a.kids.filter(k=>!s0||first(k)<s0.ord);
+      if(lined(a)){if(ks.length)E.push({a:aroundOf(n,i,a),b:b.b.key,kind:'merge',c:'',ids:[...ks.flatMap(refs),...ib]});}
+      else ks.forEach(k=>E.push({a:'frame:'+k,b:b.b.key,kind:'merge',c:'',ids:[...refs(k),...ib]}));}}});
+  /* what a session in progress is working on now */
+  SES.filter(s=>s.open).forEach(s=>{const a=vkey('ses:'+s.id);if(!has(a))return;
+    s.touched.forEach(i=>{if(CLOSED.has(byId.get(i).s))return;const k=vkey(keyOf(i));if(k===a||!has(k)||(k.startsWith('frame:')&&within(s.home,k.slice(6))))return;
+      E.push({a,b:k,kind:'work',c:s.stall?'stall':'',ids:[rs(s.id),ri(i)]});});});
+  /* the items that were carried over and not taken up since */
+  IT.filter(x=>x.left).forEach(x=>{const sid=x.log[x.log.length-1].session;if(!sById.has(sid))return;const a=vkey('ses:'+sid), k=vkey(keyOf(x.id));
+    if(a!==k&&has(a)&&has(k)) E.push({a,b:k,kind:'carry',c:'',ids:[rs(sid),ri(x.id)]});});
+  /* the items that must be done first (only those not done yet) */
+  IT.forEach(x=>x.after.forEach(a=>{if(byId.get(a).s==='done'||(x.step&&byId.get(a).step))return;const ka=vkey(keyOf(a)), kb=vkey(keyOf(x.id));
+    if(ka!==kb&&has(ka)&&has(kb)&&!within(x.id,a)&&!within(a,x.id)) E.push({a:ka,b:kb,kind:'dep',c:'',ids:[ri(a),ri(x.id)]});}));
+  /* The boxes below the sessions that go on in lines: an arrow to or from one of them ends at the dotted line around them,
+     so the arrows of 1 kind from 1 box become 1. An arrow between 2 of those boxes is not drawn */
+  const inLines=k=>{const q=boxes.get(k), n=q&&L.get(q.fr);return n&&(n.cols>1||n.side)&&n.col.includes(q)?n:null;};
+  for(let i=E.length-1;i>=0;i--){const e=E[i], na=inLines(e.a), nb=inLines(e.b);
+    if(na&&na===nb)E.splice(i,1);else{if(na)e.a=aroundOf(na,'col');if(nb)e.b=aroundOf(nb,'col');}}
+  /* With a frame folded, the arrows that went to the boxes inside it end at the same place. Arrows with the same 2 ends and the same kind become 1 */
+  const seen=new Map(), out=[];
+  E.forEach(e=>{const k=e.a+'>'+e.b+'>'+e.kind, p=seen.get(k);if(!p){seen.set(k,e);out.push(e);return;}e.ids.forEach(i=>{if(!p.ids.includes(i))p.ids.push(i);});});
+  return out;}
+/* An end of an arrow that is not a box: a frame, or the dotted line around a row */
+const isF=k=>k.startsWith('frame:')||AROUNDS.has(k);
+const rectOf=k=>AROUNDS.has(k)?AROUNDS.get(k):isF(k)?frames.get(k.slice(6)):boxes.get(k);
+const hit=(a,b)=>Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)>1&&Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)>1;
+/* The boxes at the 2 ends of an arrow, and the boxes inside a frame at an end, are not in its way. The dotted line around
+   a row stands for the frames of the row */
+const skipper=e=>{const ends=[e.a,e.b].flatMap(k=>AROUNDS.has(k)?AROUNDS.get(k).kids:isF(k)?[k.slice(6)]:[]);
+  return q=>q.key===e.a||q.key===e.b||ends.some(f=>within(q.fr,f));};
+const hits=(r,sk)=>[...boxes.values()].filter(q=>!sk(q)&&hit(q,r));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+/* The path of an arrow: straight when one box is above the other with nothing between. Between the facing sides when one end is a frame. Otherwise down the free space beside the boxes */
+function plan(e){const A=rectOf(e.a), B=rectOf(e.b), sk=skipper(e), down=B.y>=A.y+A.h, apart=down||A.y>=B.y+B.h;
+  if(e.c==='step'&&!apart){const y=Math.max(A.y,B.y)+22;return B.x>=A.x+A.w?{d:`M${A.x+A.w},${y} L${B.x},${y}`}:{d:`M${A.x},${y} L${B.x+B.w},${y}`};}
+  if(apart&&(isF(e.a)||isF(e.b))){const y1=down?A.y+A.h:A.y, y2=down?B.y:B.y+B.h;
+    const x1=isF(e.b)?clamp(B.x+B.w/2,A.x+14,A.x+A.w-14):e.kind==='merge'?A.x+A.w/2:clamp(B.x+B.w/2,A.x+14,A.x+A.w-14);
+    const x2=isF(e.b)?B.x+B.w/2:clamp(x1,B.x+14,B.x+B.w-14), d=Math.max(14,Math.abs(y2-y1)/2)*(down?1:-1);
+    /* With a box on the way, this path is given up for the one below (beside the boxes). A folded frame is low, so a box can come between it and the other end */
+    const bs=[...boxes.values()].filter(q=>!sk(q));let free=true;
+    /* The path stays CLEAR px away from every box, and is looked at every 4 px of its length at most (a curve is never faster
+       than 3 times its longest leg). The checks count a path 1 px inside a box: such a path goes 2*(CLEAR+1) px or more
+       through the box made CLEAR larger, so a place looked at here is in it. Looked at every 8 px between its 2 ends and 1 px
+       inside the boxes, a curve went 2 px over the corner of a box */
+    const CLEAR=3, leg=Math.max(Math.abs(d),Math.hypot(x2-x1,y2-y1-2*d)), dt=Math.min(0.05,4/(3*Math.max(1,leg)));
+    for(let t=dt;t<1-dt/2&&free;t+=dt){const u=1-t, x=(u*u*u+3*u*u*t)*x1+(3*u*t*t+t*t*t)*x2, y=u*u*u*y1+3*u*u*t*(y1+d)+3*u*t*t*(y2-d)+t*t*t*y2;
+      if(bs.some(q=>x>q.x-CLEAR&&x<q.x+q.w+CLEAR&&y>q.y-CLEAR&&y<q.y+q.h+CLEAR))free=false;}
+    if(free)return {d:Math.abs(x1-x2)<1?`M${x1},${y1} L${x2},${y2}`:`M${x1},${y1} C${x1},${y1+d} ${x2},${y2-d} ${x2},${y2}`};}
+  const ox=Math.min(A.x+A.w,B.x+B.w)-Math.max(A.x,B.x);
+  if(apart&&ox>=0.4*Math.min(A.w,B.w)){const y1=down?A.y+A.h:A.y, y2=down?B.y:B.y+B.h, lo=Math.max(A.x,B.x);
+    if((e.kind!=='dep'||Math.abs(y2-y1)>=24)&&!hits({x:lo+2,y:Math.min(y1,y2),w:ox-4,h:Math.abs(y2-y1)},sk).length)return {d:`M${lo+ox/2},${y1} L${lo+ox/2},${y2}`};}
+  const kind=e.kind==='work'?1:-1;
+  /* An arrow into the boxes beside the sessions: its way is found from the dotted line around them to the other end, and
+     turned round. So it goes up or down beside the dotted line, in the room between the boxes and the sessions, and not
+     beside the sessions, where the rows of branches and their arrows are */
+  if(GAP&&besideKey(e.b)&&!besideKey(e.a))return {A:B,B:A,sk,pref:A.x>=B.x+B.w?1:A.x+A.w<=B.x?-1:kind,back:1};
+  return {A,B,sk,pref:sideEnd(e)?(B.x>=A.x+A.w?1:B.x+B.w<=A.x?-1:kind):kind};}
+/* An end of the arrow is a box beside the sessions, or the dotted line around those boxes: the arrow leaves from the side
+   that the other end is on */
+const besideKey=k=>{if(AROUNDS.has(k)){const m=/^around:(.*):col$/.exec(k), n=m&&L.get(m[1]);return !!n&&!!n.side;}
+  const q=boxes.get(k), n=q&&L.get(q.fr);return !!n&&!!n.side&&n.col.includes(q);};
+const sideEnd=e=>[e.a,e.b].some(besideKey);
+function elbow(p,side,t){const {A,B,sk}=p, y1=A.y+A.h/2, xa=side>0?A.x+A.w:A.x, yb=B.y+B.h/2;let xo=xa+side*(10+9*t), ye=yb;
+  const inB=()=>xo>B.x+6&&xo<B.x+B.w-6;
+  for(let k=0;k<14;k++){ye=inB()?(yb>y1?B.y:B.y+B.h):yb;
+    const h=hits({x:xo-3,y:Math.min(y1,ye),w:6,h:Math.abs(ye-y1)},sk);if(!h.length)break;
+    xo=side>0?Math.max(...h.map(q=>q.x+q.w))+10+9*t:Math.min(...h.map(q=>q.x))-10-9*t;}
+  ye=inB()?(yb>y1?B.y:B.y+B.h):yb;
+  let pts=inB()?[[xa,y1],[xo,y1],[xo,ye]]:[[xa,y1],[xo,y1],[xo,ye],[xo<B.x?B.x:B.x+B.w,ye]];
+  const count=l=>{let n=0;for(let i=0;i+1<l.length;i++){const a=l[i], b=l[i+1];
+    n+=hits({x:Math.min(a[0],b[0])-1,y:Math.min(a[1],b[1])-1,w:Math.abs(b[0]-a[0])+2,h:Math.abs(b[1]-a[1])+2},sk).length;}return n;};
+  let bad=count(pts), top=Math.min(y1,ye), bot=Math.max(y1,ye);
+  /* With a box on the way of the last part, which goes sideways into B: the arrow goes sideways above or below the boxes
+     on the way, and comes to the side of B from there. It is taken when it meets fewer boxes */
+  if(AROUND&&bad&&!inB()){const xe=xo<B.x?B.x:B.x+B.w, xb=xe+(xo<B.x?-1:1)*(10+9*t);
+    for(const dir of [-1,1]){let yc=ye;
+      for(let k=0;k<14;k++){const h=hits({x:Math.min(xo,xb),y:yc-3,w:Math.abs(xb-xo),h:6},sk);if(!h.length)break;
+        yc=dir<0?Math.min(...h.map(q=>q.y))-10-9*t:Math.max(...h.map(q=>q.y+q.h))+10+9*t;}
+      const alt=[[xa,y1],[xo,y1],[xo,yc],[xb,yc],[xb,ye],[xe,ye]], n=count(alt);
+      if(n<bad){pts=alt;bad=n;top=Math.min(y1,yc);bot=Math.max(y1,yc);}}}
+  return {pts,xo,bad,top,bot};}
+function rounded(pts){let d=`M${pts[0][0]},${pts[0][1]}`;
+  for(let i=1;i+1<pts.length;i++){const a=pts[i-1], b=pts[i], c=pts[i+1], l1=Math.hypot(b[0]-a[0],b[1]-a[1]), l2=Math.hypot(c[0]-b[0],c[1]-b[1]);
+    if(!l1||!l2)continue;const q=Math.min(6,l1/2,l2/2);
+    d+=` L${b[0]-(b[0]-a[0])/l1*q},${b[1]-(b[1]-a[1])/l1*q} Q${b[0]},${b[1]} ${b[0]+(c[0]-b[0])/l2*q},${b[1]+(c[1]-b[1])/l2*q}`;}
+  const e=pts[pts.length-1];return d+` L${e[0]},${e[1]}`;}
+function route(){
+  edges=buildEdges();gE.textContent='';
+  const plans=edges.map(plan), used=[];
+  /* The arrows that leave the same box share 1 vertical line, apart from those that leave another box. A side with a box on the way is not used */
+  plans.map((p,i)=>i).filter(i=>!plans[i].d).sort((i,j)=>Math.abs(plans[i].B.y-plans[i].A.y)-Math.abs(plans[j].B.y-plans[j].A.y)).forEach(i=>{
+    const p=plans[i], src=edges[i].a;let best=null;
+    for(const side of [p.pref,-p.pref]){for(let t=0;t<6;t++){const r=elbow(p,side,t);
+        if(used.some(u=>u.src!==src&&Math.abs(u.xo-r.xo)<7&&u.top<r.bot-1&&u.bot>r.top+1))continue;
+        if(!best||r.bad<best.bad)best=r;break;}
+      if(best&&!best.bad)break;}
+    if(!best)best=elbow(p,p.pref,0);
+    if(p.back)best={...best,pts:[...best.pts].reverse()};      /* a way found from the other end is turned round */
+    used.push({src,xo:best.xo,top:best.top,bot:best.bot});p.d=rounded(best.pts);});
+  edges.forEach((e,i)=>{const p=document.createElementNS(NS,'path');p.setAttribute('d',plans[i].d);p.setAttribute('class',`edge ${e.kind} ${e.c}`);
+    p.setAttribute('marker-end',`url(#hr-m-${e.c==='cut'||e.c==='stall'?'w':e.kind==='work'?'b':'n'})`);gE.appendChild(p);e.el=p;});
+  light();}
+
+/* ---------- the checks of what is on the screen: counted from where the boxes and arrows really are ---------- */
+function polyCross(P1,P2){const o=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+  for(let i=0;i+1<P1.length;i++)for(let j=0;j+1<P2.length;j++){const a=P1[i],b=P1[i+1],c=P2[j],d=P2[j+1];
+    if(o(a,b,c)*o(a,b,d)<0&&o(c,d,a)*o(c,d,b)<0)return true;}return false;}
+/* What is loaded from outside the page: counted by the attributes and the style rules that load, not by the texts of the records */
+function loaded(){const out=/^\s*(https?:)?\/\//i, inCss=/@import\s|url\(\s*["']?\s*(https?:)?\/\//gi, els=new Set();let n=0;
+  document.querySelectorAll('[src],[srcset],[poster],link[href],object[data],use[href],image[href]').forEach(e=>{
+    ['src','srcset','poster','href','data'].forEach(a=>{const v=e.getAttribute(a);if(v&&out.test(v)){n++;els.add(e);}});});
+  document.querySelectorAll('style').forEach(e=>{n+=(e.textContent.match(inCss)||[]).length;});
+  document.querySelectorAll('[style]').forEach(e=>{const k=(e.getAttribute('style').match(inCss)||[]).length;if(k){n+=k;els.add(e);}});
+  return {n,els:[...els]};}
+/* The places to mark in red, by kind. The row at the bottom left shows only the kinds that have 1 or more */
+let BAD={}, markKind=null;
+function applyMark(){root.querySelectorAll('.mark,.tmark').forEach(e=>e.classList.remove('mark','tmark'));
+  const st=$('stat'), a=markKind&&BAD[markKind]||[];
+  st.querySelectorAll('button').forEach(b=>b.classList.toggle('act',b.dataset.k===markKind));
+  a.forEach(e=>e.classList.add(markKind==='cut'||markKind==='external'?'tmark':'mark'));st.dataset.marked=a.length;}
+function checks(){const B=[...boxes.values()], F=[...frames.values()], bad={over:new Set(),overlap:new Set(),frameOverlap:new Set(),cross:new Set(),cut:new Set()};
+  let ov=0,fov=0;for(let i=0;i<B.length;i++)for(let j=i+1;j<B.length;j++)if(hit(B[i],B[j])){ov++;bad.overlap.add(B[i].el).add(B[j].el);}
+  /* frames overlap only when neither is inside the other */
+  for(let i=0;i<F.length;i++)for(let j=i+1;j<F.length;j++)if(!within(F[i].id,F[j].id)&&!within(F[j].id,F[i].id)&&hit(F[i],F[j])){fov++;bad.frameOverlap.add(F[i].el).add(F[j].el);}
+  const polys=edges.map(e=>{const n=e.el.getTotalLength(),a=[];for(let s=0;s<n;s+=5)a.push(e.el.getPointAtLength(s));a.push(e.el.getPointAtLength(n));return a;});
+  /* The rectangle around each arrow. An arrow can be over a box, or cross another arrow, only where the rectangles meet: the points are compared only there */
+  const near=polys.map(p=>{const xs=p.map(q=>q.x), ys=p.map(q=>q.y);return {x:Math.min(...xs),y:Math.min(...ys),X:Math.max(...xs),Y:Math.max(...ys)};});
+  let over=0;edges.forEach((e,i)=>{const sk=skipper(e), r=near[i], pts=polys[i].slice(1,-1);
+    const hb=B.filter(q=>q.x<r.X&&q.x+q.w>r.x&&q.y<r.Y&&q.y+q.h>r.y&&!sk(q)&&pts.some(p=>p.x>q.x+1&&p.x<q.x+q.w-1&&p.y>q.y+1&&p.y<q.y+q.h-1));
+    if(hb.length){over++;bad.over.add(e.el);hb.forEach(q=>bad.over.add(q.el));}});
+  let cross=0, compared=0;for(let i=0;i<edges.length;i++)for(let j=i+1;j<edges.length;j++){const a=edges[i],b=edges[j], r=near[i], s=near[j];
+    if(r.X<s.x||s.X<r.x||r.Y<s.y||s.Y<r.y)continue;
+    if(a.a===b.a||a.a===b.b||a.b===b.a||a.b===b.b)continue;compared++;if(polyCross(polys[i],polys[j])){cross++;bad.cross.add(a.el).add(b.el);}}
+  /* a text is cut short when a name does not fit its element, or when what is in a box is wider than the box.
+     The text of what to do next stops after 3 lines on purpose: only its width is looked at */
+  const far=root.classList.contains('far'), vis=e=>e.offsetParent!==null&&!e.closest('.ghost');   /* a copy that fades away is not looked at */
+  /* the name in the head of a frame, which zoomed out is in 1 line and larger, is cut when it goes past the side of its frame */
+  const past=e=>{const g=document.createRange();g.selectNodeContents(e);   /* the words themselves: their element shrinks in its row */
+    return g.getBoundingClientRect().right>e.closest('.frame').getBoundingClientRect().right+1;};
+  const cutE=[...root.querySelectorAll(far?'.t,.kt,.st':'.t,.kt,.st,.ft')].filter(vis).filter(e=>e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+1)
+    .concat([...root.querySelectorAll(far?'.box,.nx':'.box,.fhead,.nx,.why')].filter(vis).filter(e=>e.scrollWidth>e.clientWidth+1))
+    .concat([...root.querySelectorAll('.frame>.fhead .ft')].filter(vis).filter(past)), cut=new Set(cutE).size;
+  cutE.forEach(e=>bad.cut.add(e));const ext=loaded();
+  BAD=Object.fromEntries(Object.entries(bad).map(([k,v])=>[k,[...v]]));BAD.external=ext.els;
+  const st=$('stat'), depth=Math.max(...[...L.values()].map(q=>q.depth));
+  /* the row shows the mistakes of the diagram only. Arrows that cross are counted in data-cross, not shown: 0 is not asked of them */
+  const shown=[['over','stat-over',over],['overlap','stat-overlap',ov],['frameOverlap','stat-frame-overlap',fov],['cut','stat-cut',cut],
+    ['external','stat-external',ext.n]].filter(q=>q[2]);
+  st.innerHTML=shown.map(([k,l,v])=>`<button data-k="${k}" title="${sayH('stat-hint')}">${sayH(l)} <b class="n">${v}</b></button>`).join(sayH('join'));
+  st.hidden=!shown.length;if(markKind&&!BAD[markKind].length)markKind=null;
+  st.classList.toggle('bad',!!(over||ov||fov||cut||ext.n));
+  const all=[...B,...F], bw=Math.max(...all.map(q=>q.x+q.w))-Math.min(...all.map(q=>q.x)), bh=Math.max(...all.map(q=>q.y+q.h))-Math.min(...all.map(q=>q.y));
+  Object.assign(st.dataset,{arrows:edges.length,over,overlap:ov,frameOverlap:fov,cross,compared,cut,external:ext.n,around:AROUND?1:0,boxes:B.length,frames:F.length,depth,items:IT.length-F.length+MORE.size,sessions:SES.length,
+    steps:IT.filter(x=>x.step).length,worldW:Math.round(bw),worldH:Math.round(bh),zoom:z.toFixed(2),pan:Math.round(tx)+','+Math.round(ty),moved:P.size,
+    folded:F.filter(q=>folded.has(q.id)).length,shown:counted(),beside:B.filter(q=>!inVR(q)).length,at:VR,hidden:HID.size,rest:REST.size,arounds:AROUNDS.size});applyMark();corner();}
+$('stat').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;e.stopPropagation();markKind=markKind===b.dataset.k?null:b.dataset.k;applyMark();});
+
+/* ---------- moving and zooming ---------- */
+function view(){world.style.transform=`translate(${tx}px,${ty}px) scale(${z})`;
+  vp.style.backgroundSize=`${24*z}px ${24*z}px`;vp.style.backgroundPosition=`${tx}px ${ty}px`;
+  root.classList.toggle('far',z<0.6);root.style.setProperty('--inv',Math.min(2.4,1/z));$('zv').textContent=Math.round(z*100)+'%';guideAt();}
+/* The guide of a project without items lies 16 under the middle of the bottom of the diagram, on the screen.
+   empty-guide, for checking: where it is (its middle and its top on the canvas) */
+function guideAt(){const g=$('guide');if(!EMPTY||g.hidden)return;const all=[...boxes.values(),...frames.values()];if(!all.length)return;
+  const b=bounds(all), x=Math.round((b.x+b.w/2)*z+tx), y=Math.round((b.y+b.h)*z+ty+16);g.style.left=x+'px';g.style.top=y+'px';
+  $('stat').dataset.emptyGuide=x+','+y;}
+function bounds(l){const x=Math.min(...l.map(q=>q.x)), y=Math.min(...l.map(q=>q.y));
+  return {x,y,w:Math.max(...l.map(q=>q.x+q.w))-x,h:Math.max(...l.map(q=>q.y+q.h))-y};}
+function fit(list,maxZ,width){const b=bounds(list||[...boxes.values(),...frames.values()]), W=width||vp.clientWidth, H=vp.clientHeight, pad=24, c=$('crumb');
+  const up=over(), top=Math.max(pad+10+up,c.hidden?0:c.offsetTop+c.offsetHeight+10);   /* the whole diagram starts under what lies over the canvas, and under the way from the goal */
+  const more=list||c.hidden?0:Math.max(0,c.offsetHeight-c.firstChild.offsetHeight-8);   /* the way from the goal in 2 lines or more: the height of the lines after the first */
+  z=Math.max(0.2,Math.min(maxZ||1,(W-2*pad)/b.w,(H-2*pad-up-more)/b.h));tx=(W-b.w*z)/2-b.x*z;ty=(list?Math.max(pad+up,(H+up-b.h*z)/2):top)-b.y*z;view();}
+function zoomAt(cx,cy,nz){nz=Math.max(0.2,Math.min(2,nz));const wx=(cx-tx)/z, wy=(cy-ty)/z;z=nz;tx=cx-wx*z;ty=cy-wy*z;view();}
+/* The box or frame on the screen that an item or a session is, or is inside (undefined: none). A finished item without a box
+   of its own is in the box of the finished items of its frame */
+const spot=r=>{const id=r.slice(2);if(r[0]==='s')return sById.has(id)?rectOf(vkey('ses:'+id)):undefined;
+  if(!byId.has(id))return undefined;const k=keyOf(id);return rectOf(vkey(k))||(isF(k)?undefined:boxes.get('pile:'+cardOf(id).p));};
+/* What is under the panel on the right is not on the screen: this is the width of the part beside the panel */
+const beside=()=>{const side=$('docs');return side.hidden?vp.clientWidth:Math.max(240,vp.clientWidth-side.offsetWidth-8);};
+/* The boxes of some items and sessions come onto the screen when they are off it. near: asked for by a row of a list. Then the
+   words in the box are to be read: zoomed out below READ, the diagram comes to 100%, and a frame that is larger than the
+   screen shows its top left corner, where its name is */
+const READ=0.8;
+function reveal(refs,near){const l=[];refs.forEach(r=>{const q=spot(r);if(q&&!l.includes(q))l.push(q);});
+  if(!l.length)return;const b=bounds(l), W=beside(), H=vp.clientHeight;
+  if(near&&z<READ){fit(l,1,W);if(z<READ){z=1;tx=24-b.x;ty=50+over()-b.y;view();}}
+  else if(b.x*z+tx<8||b.y*z+ty<8+over()||(b.x+b.w)*z+tx>W-8||(b.y+b.h)*z+ty>H-8) fit(l,Math.max(z,0.85),W);}
+/* The panel on the right lies over the right part of the canvas, and the diagram keeps its zoom and its place as the panel
+   opens. ROOM is there while the panel is open: where the screen was, and how far it was zoomed, without the panel (before),
+   and whether the user has moved or zoomed the screen since (moved: the wheel, a drag of the canvas, a button of the zoom or
+   of the whole diagram). As the panel closes, the screen goes back to `before`, unless the user has moved it.
+   The panel of the alternatives is as wide as the canvas: while only that one was open, there is no ROOM, and nothing moves.
+   room, for checking: open, wide (the alternatives only), back (the screen went back) or left (it stayed where the user put it) */
+let ROOM=null;
+const byHand=()=>{if(ROOM)ROOM.moved=true;};
+function room(kind){const st=$('stat').dataset, r=ROOM;
+  if(kind){if(!r&&kind!=='compare')ROOM={before:{tx,ty,z},moved:false};st.room=ROOM?'open':'wide';return;}
+  ROOM=null;st.room=!r?'':r.moved?'left':'back';
+  if(r&&!r.moved)smooth(()=>{({tx,ty,z}=r.before);view();});
+  Object.assign(st,{zoom:z.toFixed(2),pan:Math.round(tx)+','+Math.round(ty)});}
+/* The box that was clicked is to be seen beside the panel. When its right edge is under the panel, the diagram moves to the
+   left: as far as that edge needs, and no further than the left edge of the box can go (8 from the edge of the canvas).
+   The box of the head of a frame is the frame. aside, for checking: how far the diagram moved */
+function aside(r){const q=spot(r), W=beside();let by=0;
+  if(q){const a=q.x*z+tx, b=(q.x+q.w)*z+tx;by=Math.max(0,Math.min(b-(W-8),a-8));}
+  if(by)smooth(()=>{tx-=by;view();});
+  Object.assign($('stat').dataset,{aside:Math.round(by),zoom:z.toFixed(2),pan:Math.round(tx)+','+Math.round(ty)});}
+function refresh(){route();checks();}
+/* The way from the goal to the branch that the diagram shows: a click on a name goes back out to that frame.
+   When the diagram shows everything from the goal, there is no way to show */
+function drawCrumb(){const c=$('crumb'), path=[];for(let q=VR;q!==ROOT;q=byId.get(q).p)path.unshift(byId.get(q));
+  c.hidden=VR===ROOT;c.innerHTML=`<button data-up="">${sayH('goal')}</button>`
+    +path.map(x=>' › '+(x.id===VR?`<b>${esc(x.t)}</b>`:`<button data-up="${esc(x.id)}">${esc(x.t)}</button>`)).join('');}
+/* The frame named after # in the URL (the goal: none is named, or the records have no such frame) */
+const hashId=()=>{let h='';try{h=decodeURIComponent(location.hash.slice(1));}catch(_){}return byId.has(h)&&byId.get(h).frame?h:ROOT;};
+/* A short movement when the diagram shows another branch, so that the eye keeps the place that was clicked. It takes
+   MOVE_MS (?ms=350 opens the page with another length). There is none with ?anim=0, and none on a computer that is set to
+   show less movement */
+const ANIM=Q.get('anim')!=='0'&&!matchMedia('(prefers-reduced-motion: reduce)').matches, MOVE_MS=+Q.get('ms')||200;
+let moves=0;
+/* What a click shows comes in a short movement, as long as the one into a branch. The styles have the same length as --hr-ms */
+const EASE='cubic-bezier(.2,.8,.2,1)';
+root.classList.toggle('mo',ANIM);root.style.setProperty('--hr-ms',MOVE_MS+'ms');
+/* The height of what lies over the top of the canvas (the counts, the legend and the buttons): the diagram starts below it */
+function over(){const n=$('now');return n.offsetTop+n.offsetHeight;}
+/* The canvas moves or zooms to its new place in a short movement. A press or the wheel ends the movement at once */
+function smooth(f){if(!ANIM){f();return;}const n=++moves;world.style.transition=`transform ${MOVE_MS}ms ${EASE}`;
+  vp.style.transition=`background-size ${MOVE_MS}ms ${EASE},background-position ${MOVE_MS}ms ${EASE}`;f();
+  setTimeout(()=>{if(n===moves){world.style.transition='';vp.style.transition='';}},MOVE_MS+40);}
+const still=()=>{moves++;world.style.transition='';vp.style.transition='';};
+vp.addEventListener('pointerdown',still,true);vp.addEventListener('wheel',still,{capture:true,passive:true});
+/* The boxes and frames go from where they were to where they are now, and a new one fades in. The arrows come after them.
+   The page has the new places at once: the counts of the checks are of the new places */
+let glides=0;
+function glide(f){if(!ANIM){f();return;}
+  const was=new Map();boxes.forEach(b=>was.set(b.key,{x:b.x,y:b.y}));frames.forEach(q=>was.set(q.key,{x:q.x,y:q.y,w:q.w,h:q.h}));
+  f();
+  const n=++glides, list=[...boxes.values(),...frames.values()], isFr=q=>frames.get(q.id)===q, arounds=[...world.querySelectorAll('.around')];let moved=0;
+  list.forEach(q=>{const o=was.get(q.key), s=q.el.style;s.transition='none';
+    if(!o){s.opacity='0';s.transform='scale(.94)';moved++;return;}
+    if(o.x!==q.x||o.y!==q.y)moved++;
+    s.transform=`translate(${o.x-q.x}px,${o.y-q.y}px)`;if(isFr(q)){s.width=o.w+'px';s.height=o.h+'px';}});
+  [gE,...arounds].forEach(e=>{e.style.transition='none';e.style.opacity='0';});
+  void world.offsetWidth;
+  list.forEach(q=>{const s=q.el.style;s.transition=`transform ${MOVE_MS}ms ${EASE},opacity ${MOVE_MS}ms ease-out,width ${MOVE_MS}ms ${EASE},height ${MOVE_MS}ms ${EASE}`;
+    s.transform='';s.opacity='';if(isFr(q)){s.width=q.w+'px';s.height=q.h+'px';}});
+  [gE,...arounds].forEach(e=>{e.style.transition=`opacity ${Math.round(MOVE_MS*.6)}ms ease-out ${Math.round(MOVE_MS*.5)}ms`;e.style.opacity='';});
+  /* for checking: how many are in another place than before or new, and how many were there before */
+  Object.assign($('stat').dataset,{glided:moved,glideKept:list.filter(q=>was.has(q.key)).length,glideMs:MOVE_MS});
+  setTimeout(()=>{if(n!==glides)return;list.forEach(q=>{q.el.style.transition='';});[gE,...arounds].forEach(e=>{e.style.transition='';});},Math.round(MOVE_MS*1.1)+60);}
+/* What closes stays for a moment as a copy that fades away. The page itself has closed it already. how: 'swap' (the copy of
+   what the panel showed lies over the panel, and fades away before the new content comes), 'here' (the copy of what lies in
+   the flow of a box takes no room in it) */
+function ghost(el,how){const g=el.cloneNode(true);g.removeAttribute('id');g.querySelectorAll('[id]').forEach(e=>e.removeAttribute('id'));
+  g.querySelectorAll('[data-ref]').forEach(e=>e.removeAttribute('data-ref'));g.classList.add('ghost');g.classList.remove('swapped');g.setAttribute('aria-hidden','true');
+  if(how==='here')Object.assign(g.style,{position:'absolute',left:el.offsetLeft+'px',top:el.offsetTop+'px',width:el.offsetWidth+'px',margin:'0'});
+  if(how==='swap'){g.classList.add('swap');el.after(g);}else el.parentNode.insertBefore(g,el);
+  g.scrollTop=el.scrollTop;$('stat').dataset.ghosts=(+$('stat').dataset.ghosts||0)+1;setTimeout(()=>g.remove(),MOVE_MS);}
+/* The legend: its button opens it under the group of the buttons, with its right edge at theirs, and a press anywhere else
+   closes it. It ends 12 above the bottom of the canvas at the latest */
+function legend(open){const lg=$('foot'), b=$('lgbtn');if(ANIM&&!open&&!lg.hidden)ghost(lg);lg.hidden=!open;b.setAttribute('aria-expanded',open);b.classList.toggle('open',open);
+  if(open){const R=root.getBoundingClientRect(), r=b.closest('.grp').getBoundingClientRect(), top=Math.round(r.bottom-R.top+8);
+    lg.style.top=top+'px';lg.style.right=Math.max(8,Math.round(R.right-r.right))+'px';lg.style.maxHeight=Math.max(120,Math.round(R.height-top-12))+'px';}
+  $('stat').dataset.legendOpen=open?1:0;}
+document.addEventListener('pointerdown',e=>{if(!$('foot').hidden&&!e.target.closest('#foot,#lgbtn'))legend(false);},true);
+/* The diagram shows another branch, or everything from the goal again. The boxes and frames that stay go to their new places,
+   as when a frame is opened where it is, and the screen moves in the same time.
+   Into a branch: where the screen is, and how far it is zoomed, is kept with the frame that the diagram shows now. Then all of
+   the new diagram is on the screen, beside the panel on the right when that is open.
+   Back out to a frame that has that kept: the screen is where it was then, as far zoomed. To any other frame: all of the
+   diagram is on the screen. What is kept for a frame that is not above the new branch is given up.
+   With the panel on the right open, what is kept is where the screen was without the panel, unless the user has moved it
+   since. And where the screen goes when the panel closes is from then on where the new diagram is without the panel: all
+   of it on the screen, or where it was.
+   cam, for checking: back (the screen is where it was) or all */
+function go(id){const from=VR, st=$('stat').dataset, back=id!==from&&within(from,id)?CAMS.get(id):null;
+  pinned=null;clear();if(tied())panel(null);
+  if(id!==from&&within(id,from))CAMS.set(from,ROOM&&!ROOM.moved?ROOM.before:{tx,ty,z});
+  [...CAMS.keys()].forEach(k=>{if(!within(id,k))CAMS.delete(k);});
+  smooth(()=>glide(()=>{setView(id);layout();route();if(back){({tx,ty,z}=back);view();}else fit();
+    if(ROOM){ROOM.before={tx,ty,z};ROOM.moved=false;if(!back)fit(null,0,beside());}}));checks();
+  st.cam=back?'back':'all';}
+/* The same, asked for by a click. The branch is written after # in the URL: loading the page again shows that branch,
+   and "back" in the browser goes to the one before */
+const toHash=()=>{try{location.hash=VR===ROOT?'':encodeURIComponent(VR);}catch(_){}};
+function drill(id){if(id===VR)return;go(id);toHash();}
+window.addEventListener('hashchange',()=>{const id=hashId();if(id!==VR)go(id);});
+/* A row of a list was clicked: the box of that item or session comes onto the screen, and stays bright. When it is not in the
+   diagram (inside a branch that is 1 box, among the branches that are not shown, outside the frame that the diagram starts
+   from), the diagram starts from the branch that it is in. A frame that is not there even then is among the branches that
+   are not shown: the diagram starts from that frame itself. A box of items that holds the item, and the older sessions
+   before the session, are opened where they are. `from` is the list of the row. The panel shows the details of the item or
+   session instead of the list, with a button that goes back to the list. An item that waits for a decision, with
+   alternatives as its children, opens them side by side instead, with such a button too. From the field that finds
+   (find): an item with alternatives opens them as a click on its box does, and there is no list to go back to */
+function lead(r,from){const id=r.slice(2), x=r[0]==='i'?byId.get(id):null, c=x&&!x.frame?cardOf(id):null, was=VR;
+  const home=!x?sById.get(id).home:x.frame?x.p:c.p, open=f=>L.has(f)&&!folded.has(f)&&!upOf(f);   /* open: on the screen, with what is in it */
+  if(x&&x.frame?!frames.has(id):!open(home)){go(home);if(x&&x.frame&&!frames.has(id))go(id);}
+  if(VR!==was)toHash();
+  const held=c&&!boxes.has('item:'+c.id)?REST.get(c.id)||'pile:'+home:null;
+  if(held?!openPiles.has(held):!x&&!boxes.has('ses:'+id)){held?openPiles.add(held):expanded.add(home);glide(()=>{render();layout();refresh();});}
+  focus(r,relOf(r));pinned=r;
+  if(from==='find'&&x&&picks(x))panel('compare',id);
+  else if(from==='ask'&&x&&picks(x))panel('compare',id,from);else panel('detail',r,LISTS[from]?from:null);
+  if(VR===was)smooth(()=>reveal([r],true));else reveal([r],true);Object.assign($('stat').dataset,{went:r,zoom:z.toFixed(2),pan:Math.round(tx)+','+Math.round(ty)});}
+
+/* ---------- choosing ---------- */
+function relOf(ref){const on=new Map(), id=ref.slice(2);
+  if(ref[0]==='i'){const x=byId.get(id);x.log.forEach(h=>{if(sById.has(h.session))on.set(rs(h.session),h.word==='carry'?say('rel-carried-by'):say('rel-updated-by'));});
+    x.after.forEach(a=>on.set(ri(a),say('rel-first')));IT.forEach(y=>{if(y.after.includes(id))on.set(ri(y.id),say('rel-waits'));});
+    if(x.frame)SES.filter(s=>within(s.home,id)).forEach(s=>{if(!on.has(rs(s.id)))on.set(rs(s.id),say('rel-session'));});}
+  else{const s=sById.get(id);s.touched.forEach(i=>on.set(ri(i),say('rel-updated')));s.left.forEach(i=>on.set(ri(i),D.labels.carry));}
+  return on;}
+/* What stays bright now: the box that is chosen (self), and what is related to it (on). null: nothing is dimmed */
+let FOCUS=null;
+function clear(){FOCUS=null;root.classList.remove('focus');root.querySelectorAll('.on,.self').forEach(e=>{e.classList.remove('on','self');e.removeAttribute('data-rel');});
+  root.querySelectorAll('.chip.act').forEach(e=>e.classList.remove('act'));}
+function focus(self,on){clear();FOCUS={self,on};root.classList.add('focus');
+  root.querySelectorAll('[data-ref]').forEach(e=>{const r=e.dataset.ref;
+    if(r===self) e.classList.add('self');
+    else if(on.has(r)){e.classList.add('on');if(on.get(r))e.dataset.rel=on.get(r);}
+    else return;
+    const p=e.closest('.piled');if(p&&p.hidden){p.parentElement.classList.add('on');p.parentElement.dataset.rel=say('rel-inside');}});
+  /* what is related is inside a folded frame, or inside a branch that is not shown: the 1 box that stands for it stays bright */
+  [...on.keys(),self].forEach(r=>{if(!r)return;const id=r.slice(2), home=r[0]==='s'?sById.get(id).home:id, h=hidTop(home), t=foldTop(home);
+    const b=h?boxes.get(MORE.get(h).box):t&&!(r[0]==='i'&&t===id)&&boxes.get('fold:'+t);
+    if(b){b.el.classList.add('on');b.el.dataset.rel=say('rel-inside');}});
+  light();}
+/* The arrows of what stays bright, and the dotted line at an end of such an arrow, stay bright too. The arrows are made
+   again when a box is dragged or a box of items opens: then they are lit again, as the boxes still are */
+function light(){if(!FOCUS)return;const {self,on}=FOCUS;
+  edges.forEach(e=>{if(self?e.ids.includes(self):e.ids.some(i=>on.has(i))){e.el.classList.add('on');
+    [e.a,e.b].forEach(k=>{if(AROUNDS.has(k))AROUNDS.get(k).el.classList.add('on');});}});}
+/* The command to hand to the AI is copied with a button, where the page may write to the clipboard. In a frame that does not
+   allow it, the button is not there: a click on the command selects all of it, as it always does. When the copy is refused
+   after all, the command is selected */
+const COPY=(()=>{try{const p=document.permissionsPolicy||document.featurePolicy;
+  return !!(window.isSecureContext&&navigator.clipboard&&navigator.clipboard.writeText)&&(!p||p.allowsFeature('clipboard-write'));}catch(_){return false;}})();
+const COPIED_MS=1500;   /* how long the button says that the command is copied */
+let copied=null;
+function copy(b){const code=b.parentElement.querySelector('code');
+  const pick=()=>{const s=getSelection(), g=document.createRange();g.selectNodeContents(code);s.removeAllRanges();s.addRange(g);};
+  const done=()=>{b.textContent=say('copied');clearTimeout(copied);copied=setTimeout(()=>{b.textContent=say('copy');},COPIED_MS);};
+  try{navigator.clipboard.writeText(code.textContent).then(done,pick);}catch(_){pick();}}
+/* Words that the user can hand to the AI, with the same button. Each row of the list of the findings has them */
+const toAI=t=>`<div class="cmd">${COPY?`<button class="cp" data-copy>${sayH('copy')}</button>`:''}${sayH('say-to-ai')}<code>${esc(t)}</code></div>`;
+/* The link to the comparison page of an item: the page opens in another tab, and the diagram stays as it is */
+const pageLink=x=>`<a class="pg" href="${esc(art(x.page))}" target="_blank" rel="noopener">${sayH('page-open')}</a>`;
+/* A long text in a row of a list (short): it is cut after 2 lines */
+const clip=(short,h)=>short?`<span class="cl">${h}</span>`:h;
+/* The question of an item that waits for a decision, with the recommendation, and under them the link to the comparison
+   page of that question. The list of the items that wait (short), the details of the item and the panel of its
+   alternatives show it */
+const asking=(x,short)=>x.s==='ask'&&x.q?`<div class="q">${clip(short,sayH('question',{text:x.q})+'<br>'+esc(x.rec))}${x.pageAsks?pageLink(x):''}</div>`:'';
+/* The details of an item or a session, as HTML: the panel on the right shows them. bare: without the question, which is
+   shown above already, and without the button of an alternative */
+function details(ref,bare){const id=ref.slice(2), fs=found(ref), row=(k,v)=>v?`<dt>${sayH(k)}</dt><dd>${v}</dd>`:'';let h='';
+  const list=a=>a.map(i=>`${esc(i)} ${esc(byId.get(i).t)}`).join('<br>'), notes=row('findings',fs.map(f=>esc(f.text)).join('<br>'));
+  if(ref[0]==='i'){const x=byId.get(id), r=relOf(ref), top=topOf(x);
+    const sub=[x.id,stName(x.s),top!==x?top.t:'',x.step?say('kind-step'):x.frame?say('kind-branch'):''].filter(Boolean).join(say('join'));
+    /* a line of the history, and under it what was written with it: the question, what was decided, the reason */
+    const line=l=>{const memo=(l.memo||[]).filter(Boolean);
+      return `<div>${esc([when(l.time),l.session,l.word==='carry'?D.labels.carry:stName(l.word)].join(' '))}${memo.length?`<span class="pf">${esc(memo.join(D.labels.bar))}</span>`:''}</div>`;};
+    const cmd=x.s!=='ask'?'':picks(x)?`branchrail pick ${x.id} "${say('pop-decided')}" --keep ${say('pop-keep')} --drop ${say('pop-drop')}`:`branchrail decide ${x.id} "${say('pop-decided')}"`;
+    /* an alternative: a button shows it beside the others */
+    const up=x.p!==ROOT?byId.get(x.p):null, side=!bare&&up&&picks(up)?`<button class="tocmp" data-tocmp="${esc(up.id)}">${sayH('compare-open',{n:up.kids.length})}</button>`:'';
+    h=`<h4>${esc(x.t)}</h4><div class="ps">${esc(sub)}</div>`+side
+     +(bare?'':asking(x))+'<dl>'
+     +row('pop-next',esc(x.next))+row('pop-purpose',esc(x.why))+row('pop-reason',esc(x.reason))
+     +row('pop-evidence',x.ev.length?x.ev.map(e=>`${esc(e.label)}<span class="pf">${sayH('source',{source:e.source,text:e.text})}</span>`).join(''):noEv(x)?sayH('evidence-none'):'')
+     +row('pop-page',x.page&&!x.pageAsks?pageLink(x):'')   /* of a question that is decided: the question above has the other */
+     +row('pop-artifacts',x.out.map(f=>`<div>${isPic(f)?`<a href="${esc(art(f))}" target="_blank" rel="noopener"><img class="th" src="${esc(art(f))}" alt=""></a>`:''}${fileLink(f)}</div>`).join(''))
+     +notes+row('pop-history',x.log.map(line).join(''))
+     +[...r].filter(([k])=>k[0]==='i').map(([k,v])=>{const y=byId.get(k.slice(2));return `<dt>${esc(v)}</dt><dd>${esc(y.id)} ${esc(y.t)}${sayH('paren',{text:stName(y.s)})}</dd>`;}).join('')+'</dl>'
+     +(cmd?`<div class="cmd">${COPY?`<button class="cp" data-copy>${sayH('copy')}</button>`:''}${sayH('pop-command')}<code>${esc(cmd)}</code></div>`:'');}
+  else{const s=sById.get(id), end=o=>o.open||!o.to?ms(D.built):ms(o.to), a=ms(s.from);
+    const par=a===null?[]:SES.filter(o=>o!==s&&ms(o.from)!==null&&ms(o.from)<=end(s)&&a<=end(o)).map(o=>o.id);
+    const sub=[sesState(s),say('range',{from:when(s.from),to:when(s.to)}),s.home!==ROOT?byId.get(s.home).t:''].filter(Boolean).join(say('join'));
+    /* what it handed over as it closed: what to do next, what was found, and the lines without either name */
+    const ho=k=>s.ho.filter(p=>p[0]===k).map(p=>esc(p[1])).join('<br>');
+    h=`<h4>${esc(s.id)} ${esc(s.t)}</h4><div class="ps">${esc(sub)}</div><dl>`
+     +row('pop-purpose',esc(s.why))+row('pop-cut',esc(s.cutWhy))+row('pop-next',ho('next'))+row('pop-found',ho('found'))+row('pop-handover',ho(''))
+     +row('pop-updated',list(s.touched))+row('pop-carried',list(s.left))
+     +notes+row('pop-parallel',esc(par.join(say('join'))))+'</dl>';}
+  return h;}
+/* A document as HTML: headings, lists (also numbered, also inside a list), paragraphs, tables, code, quotes and rules.
+   Inside a line: code, bold, and a link to the web (another link is shown as its words). Every text is escaped before it is used */
+const mdLine=s=>String(s).split(/(`[^`]+`)/).map((p,i)=>i%2?`<code>${esc(p.slice(1,-1))}</code>`
+  :esc(p).replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/\[([^\]]+)\]\(([^)\s]+)\)/g,(m,t,u)=>/^https?:\/\//i.test(u)?`<a href="${u}" target="_blank" rel="noopener">${t}</a>`:t)).join('');
+const mdHtml=t=>{const T=String(t).split(/\r?\n/), item=/^(\s*)([-*+]|\d+[.)]) +(.*)$/, fence=/^\s*(```|~~~)/;let h='', i=0, m;
+  const cells=l=>l.trim().replace(/^\|/,'').replace(/(?<!\\)\|$/,'').split(/(?<!\\)\|/).map(c=>c.trim().replace(/\\\|/g,'|'));
+  const rule=l=>/^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(l)&&l.includes('|');
+  while(i<T.length){const l=T[i];
+    if(fence.test(l)){const f=l.trim().slice(0,3), b=[];i++;while(i<T.length&&!T[i].trim().startsWith(f))b.push(T[i++]);i++;h+=`<pre><code>${esc(b.join('\n'))}</code></pre>`;continue;}
+    if((m=/^(#{1,6}) +(.*)$/.exec(l))){h+=m[1].length===1?`<h5>${mdLine(m[2])}</h5>`:`<h6>${mdLine(m[2])}</h6>`;i++;continue;}
+    if(l.includes('|')&&i+1<T.length&&rule(T[i+1])){const hd=cells(l), rows=[];i+=2;while(i<T.length&&T[i].trim()&&T[i].includes('|'))rows.push(cells(T[i++]));
+      h+=`<div class="tw"><table><thead><tr>${hd.map(c=>`<th>${mdLine(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${mdLine(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;continue;}
+    if(/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(l)){h+='<hr>';i++;continue;}
+    if(item.test(l)){const open=[];   /* the lists that are open: how far each is indented, and its tag */
+      const ends=(q,ind,tag)=>q[0]>ind||(q[0]===ind&&q[1]!==tag);   /* a list ends at an item that is less far in, or that is of the other kind */
+      while(i<T.length&&(m=item.exec(T[i]))){const ind=m[1].length, tag=/\d/.test(m[2])?'ol':'ul';
+        while(open.length&&ends(open[open.length-1],ind,tag))h+=`</li></${open.pop()[1]}>`;
+        if(!open.length||open[open.length-1][0]<ind){h+=`<${tag}><li>`;open.push([ind,tag]);}else h+='</li><li>';
+        h+=mdLine(m[3]);i++;
+        while(i<T.length&&/^\s+\S/.test(T[i])&&!item.test(T[i])&&!fence.test(T[i]))h+='<br>'+mdLine(T[i++].trim());}   /* a line that goes on under an item */
+      while(open.length)h+=`</li></${open.pop()[1]}>`;continue;}
+    if(/^\s*>/.test(l)){const b=[];while(i<T.length&&/^\s*>/.test(T[i]))b.push(mdLine(T[i++].replace(/^\s*> ?/,'')));h+=`<blockquote>${b.join('<br>')}</blockquote>`;continue;}
+    if(l.trim())h+=`<p>${mdLine(l)}</p>`;i++;}
+  return h;};
+/* The artifacts of an alternative: its own, and those of the items below it */
+const outOf=k=>[k,...desc(k)].flatMap(q=>q.out);
+/* Files of the alternatives, in rows by their names: a row holds 1 file of each alternative (null: it has none for that row).
+   The name of a file is its place below the folder of its item. lists: the files of each alternative */
+const fname=f=>f.slice(f.indexOf('/')+1);
+function byName(lists){const rows=[], at=new Map();
+  lists.forEach((l,c)=>l.forEach(f=>{const n=fname(f), same=at.get(n)||[];let r=same.find(q=>!q.cells[c]);
+    if(!r){r={name:n,cells:lists.map(()=>null)};rows.push(r);at.set(n,[...same,r]);}
+    r.cells[c]=f;}));
+  return rows;}
+/* The pictures of the alternatives of x, in rows of the same name. When no name is in 2 alternatives, the first pictures make
+   the first row, and so on; such a row has no name */
+function pairs(x){const pics=x.kids.map(k=>outOf(k).filter(isPic));
+  const named=pics.some((l,c)=>l.some(f=>pics.some((m,d)=>d!==c&&m.some(g=>fname(g)===fname(f)))));
+  if(!named)return Array.from({length:Math.max(0,...pics.map(l=>l.length))},(_,i)=>({name:'',cells:pics.map(l=>l[i]||null)}));
+  return byName(pics);}
+const rowName=(r,i)=>r.name||say('compare-nth',{n:i+1});
+/* The alternatives of an item, side by side: 1 column each. The first row says what each alternative is: its purpose, its reason
+   and its numbers. Below it, 1 row for each name of a picture, then 1 row for each name of a short md, with its text as a
+   document, and the other files in the last row. A row of pictures can be seen with its pictures over each other, and so can a
+   picture. Under the columns are the details of the item itself */
+function compare(x){const rows=pairs(x), texts=byName(x.kids.map(k=>outOf(k).filter(f=>TEXT.has(f))));
+  /* in a row of md texts, an alternative whose md of that name is too long has its name there, with the reason */
+  texts.forEach(r=>r.cells.forEach((f,c)=>{if(!f)r.cells[c]=outOf(x.kids[c]).find(g=>SHORTENED.has(g)&&fname(g)===r.name)||null;}));
+  const placed=new Set(texts.flatMap(r=>r.cells)), others=x.kids.map(k=>outOf(k).filter(f=>!isPic(f)&&!placed.has(f)));
+  const head=k=>{const ev=k.ev.filter(e=>e.label);
+    return `<section class="opt ${cls(k)}"><h5>${gl(k)}<span>${esc(k.t)}</span></h5><div class="ps">${esc([k.id,stName(k.s)].join(say('join')))}</div>`
+      +(k.why?`<p>${esc(k.why)}</p>`:'')+(k.reason?`<p><span class="lab">${sayH('pop-reason')}</span>${esc(k.reason)}</p>`:'')
+      +(ev.length?`<div class="mk">${ev.map(e=>`<span class="m num">${esc(e.label)}</span>`).join('')}</div>`:'')
+      +(outOf(k).length?'':`<p class="ps">${sayH('compare-none')}</p>`)+'</section>';};
+  const cell=(f,i,c)=>f?`<figure><img class="shot" data-at="${i},${c}" src="${esc(art(f))}" alt=""><figcaption>${fileLink(f)}</figcaption></figure>`
+    :`<div class="none">${sayH('compare-missing')}</div>`;
+  const doc=f=>!f?cell(f):TEXT.has(f)?`<div class="mdc"><div class="md">${mdHtml(TEXT.get(f))}</div><div class="file">${fileLink(f)}</div></div>`
+    :`<div class="none file">${fileLink(f)}${whyName(f)}</div>`;
+  return asking(x)+`<div class="cmp" style="--n:${x.kids.length}">${x.kids.map(head).join('')}`
+    +rows.map((r,i)=>`<div class="rn"><span>${esc(rowName(r,i))}</span><button data-at="${i},0">${sayH('flip-open')}</button></div>`+r.cells.map((f,c)=>cell(f,i,c)).join('')).join('')
+    +texts.map(r=>`<div class="rn"><span>${esc(r.name)}</span></div>`+r.cells.map(doc).join('')).join('')
+    +(others.some(l=>l.length)?`<div class="rn"><span>${sayH('compare-others')}</span></div>`
+      +others.map(l=>`<div>${l.map(f=>`<div class="file">${fileLink(f)}${whyName(f)}</div>`).join('')}</div>`).join(''):'')
+    +`</div><div class="det sub">${details(ri(x.id),true)}</div>`;}
+/* A row of md texts whose text is higher than its cell (MD_HIGH, in the styles) gets a button that shows all of the texts of
+   that row, in every alternative at once, and the same button shows less again. long, for checking: how many rows have it */
+function fitTexts(d){let n=0;
+  d.querySelectorAll('.cmp .rn').forEach(rn=>{const cells=[];for(let e=rn.nextElementSibling;e&&!e.classList.contains('rn');e=e.nextElementSibling)cells.push(e);
+    const md=cells.filter(c=>c.classList.contains('mdc')), high=md.filter(c=>{const t=c.querySelector('.md');return t.scrollHeight>t.clientHeight+1;});
+    if(!high.length)return;n++;high.forEach(c=>c.classList.add('cut'));
+    rn.insertAdjacentHTML('beforeend',`<button data-whole>${sayH('compare-whole')}</button>`);});
+  $('stat').dataset.long=n;}
+function whole(b){const rn=b.closest('.rn'), open=b.dataset.whole!=='1';b.dataset.whole=open?'1':'';b.textContent=say(open?'compare-short':'compare-whole');
+  for(let e=rn.nextElementSibling;e&&!e.classList.contains('rn');e=e.nextElementSibling)if(e.classList.contains('mdc'))e.classList.toggle('whole',open);}
+/* The pictures of 1 row of the alternatives of an item, over each other and as large as the canvas: 1 alternative is shown at a
+   time, in the same place, so what differs moves when the alternative changes. The buttons of the alternatives, a click on the
+   picture and the left and right keys change the alternative, the up and down keys the row. FLIP: the item, the row and the
+   alternative shown. null closes it */
+let FLIP=null;
+function flip(at){const f=$('flip');
+  if(!at){if(FLIP&&ANIM)ghost(f);FLIP=null;f.hidden=true;f.innerHTML='';$('stat').dataset.flip='';return;}
+  const x=byId.get(at.id), rows=pairs(x), n=x.kids.length;if(!rows.length)return flip(null);
+  const r=(at.row%rows.length+rows.length)%rows.length, c=(at.col%n+n)%n;
+  if(FLIP&&FLIP.id===at.id&&FLIP.row===r)f.querySelectorAll('.seg button,.stage>*').forEach(e=>e.classList.toggle('cur',+e.dataset.to===c));
+  else{const row=rows[r];
+    f.innerHTML=`<div class="fh"><b>${sayH('flip-title')}</b><span class="nm">${esc(rowName(row,r))}${sayH('paren',{text:(r+1)+' / '+rows.length})}</span>`
+      +`<span class="seg">${x.kids.map((k,i)=>`<button class="${cls(k)}${i===c?' cur':''}" data-to="${i}" title="${esc(k.id+' '+k.t)}">${gl(k)}<span>${esc(k.id)} ${esc(k.t)}</span></button>`).join('')}</span>`
+      +`<span class="ky">${sayH('flip-keys')}</span><button data-close>${sayH('close')}</button></div>`
+      +`<div class="stage">${row.cells.map((f,i)=>f?`<img class="${i===c?'cur':''}" data-to="${i}" src="${esc(art(f))}" alt="">`
+        :`<div class="none${i===c?' cur':''}" data-to="${i}">${sayH('compare-missing')}</div>`).join('')}</div>`;
+    if(f.hidden){f.hidden=false;f.style.animation='none';void f.offsetWidth;f.style.animation='';}}
+  FLIP={id:x.id,row:r,col:c};$('stat').dataset.flip=r+','+c;}
+/* The panel on the right. docs: the documents of the project. findings: what `check` found. decided: the decisions of the last days.
+   drift: the differences from git. ask, running, stalled, carried, ready: the list of that number above the diagram.
+   more: the branches that the 1 box `id` stands for. compare: the alternatives of the item `id` (from: the list that it was
+   opened from). detail: the details of the item or session `id`, which is a reference here (from: the list that it was
+   opened from), and under the details of a step how to work in it. null closes it */
+let panelKind=null, panelOf=null, panelFrom=null, panelSig='', swapping=0;
+const tied=()=>panelKind==='compare'||panelKind==='detail';   /* these 2 belong to the box that is chosen */
+function panel(kind,id,from){const d=$('docs'), x=id===undefined?null:byId.get(id), T=D.top, it=kind==='detail'&&id[0]==='i'?byId.get(id.slice(2)):null;
+  const head=(k,sub,v)=>`<div class="dh"><b>${sayH(k,v)}</b><button data-close>${sayH('close')}</button></div>${sub?`<div class="ps">${esc(sub)}</div>`:''}`;
+  if(ANIM&&!kind&&!d.hidden)ghost(d);
+  /* the panel stays open and shows something else: what it showed fades away, then what it shows now comes */
+  const sig=kind?[kind,id,from||''].join('|'):'', swap=ANIM&&!!kind&&!d.hidden&&sig!==panelSig;panelSig=sig;
+  if(swap){ghost(d,'swap');d.classList.add('swapped');clearTimeout(swapping);swapping=setTimeout(()=>d.classList.remove('swapped'),MOVE_MS);
+    $('stat').dataset.swaps=(+$('stat').dataset.swaps||0)+1;}
+  if(FLIP)flip(null);   /* the pictures over each other belong to the panel */
+  panelKind=kind;panelOf=kind?id:null;panelFrom=tied()&&from||null;d.hidden=!kind;d.classList.toggle('wide',kind==='compare');
+  Object.assign($('stat').dataset,{docs:kind==='docs'?D.docs.length:0,findings:kind==='findings'?D.findings.length:0,decided:kind==='decided'?DECIDED.length:0,
+    drift:kind==='drift'?DRIFT.length:0,compare:kind==='compare'?x.kids.length:0,detail:kind==='detail'?id:'',guide:it&&it.guide?it.id:'',
+    ask:kind==='ask'?T.ask.length:0,running:kind==='running'?T.running.length:0,stalled:kind==='stalled'?T.stalled.length:0,
+    carried:kind==='carried'?T.carried.length:0,ready:kind==='ready'?T.ready.length:0,more:kind==='more'?MORE.get(id).kids.length:0});
+  /* A list of items or sessions: a click on a row shows its box. In a row about an item: its ID and name, and what it is in */
+  const rows=(k,l,row)=>head(k,say('list-hint'))+`<ul class="fl">${l.map(row).join('')}</ul>`;
+  const named=(x,mark)=>`<b>${esc(x.id)} ${esc(x.t)}</b>${mark||''}<div class="up">${esc(pathOf(x))}</div>`;
+  const next=x=>x.next?`<div class="up cl">${sayH('next',{text:x.next})}</div>`:'';
+  /* A session: what it will finish, when it started, its working place and branch, the items it has updated */
+  const ses=s=>`<li data-go="${esc(rs(s.id))}"><b>${esc(s.id)} ${esc(s.t)}</b>${s.why?`<br>${esc(s.why)}`:''}<div class="up">`
+    +esc([sesState(s),say('ses-started',{time:when(s.from)}),s.wt?say('ses-worktree',{name:s.wt}):'',s.br?say('ses-branch',{name:s.br}):''].filter(Boolean).join(say('join')))+'</div>'
+    +(s.touched.length?`<div class="up"><span class="lab">${sayH('pop-updated')}</span>${s.touched.map(i=>esc(i+' '+byId.get(i).t)).join('<br>')}</div>`:'')+'</li>';
+  /* An item that waits for a decision: the question and the recommendation in full, the alternatives when there are, when it was asked */
+  if(kind==='ask')d.innerHTML=rows('top-ask',T.ask.map(i=>byId.get(i)),x=>{const a=[...x.log].reverse().find(h=>h.word==='ask');
+    return `<li data-go="${esc(ri(x.id))}">${named(x,picks(x)?` <span class="m pick">${sayH('pick-one')}</span>`:'')}${asking(x,1)}`
+      +(picks(x)?`<div class="up cl">${x.kids.map(k=>esc(k.id+' '+k.t)).join('<br>')}</div>`:'')+(a?`<span class="pf">${esc(when(a.time)+' '+a.session)}</span>`:'')+'</li>';});
+  if(kind==='running')d.innerHTML=rows('top-running',T.running.map(i=>sById.get(i)),ses);
+  if(kind==='stalled')d.innerHTML=rows('top-stalled',T.stalled.map(i=>sById.get(i)),ses);
+  if(kind==='carried')d.innerHTML=rows('top-carried',T.carried.map(i=>byId.get(i)),x=>`<li data-go="${esc(ri(x.id))}">${named(x)}<div class="mk">`
+    +(sById.has(x.from)?`<span class="m carry">${sayH('carried-from',{id:x.from})}</span>`:'')+(x.carries>=2?`<span class="m warn">${sayH('carried-times',{n:x.carries})}</span>`:'')+`</div>${next(x)}</li>`);
+  if(kind==='ready')d.innerHTML=rows('top-ready',T.ready.map(i=>byId.get(i)),x=>`<li data-go="${esc(ri(x.id))}">${named(x)}${next(x)}</li>`);
+  /* The branches that are not shown, in the order of byRank: a click on a row shows only that branch */
+  /* Of the branches held or dropped after the goal changed: how each was sorted, and why */
+  if(kind==='more'){const m=MORE.get(id), l=m.kids.map(k=>byId.get(k));if(!m.old)l.sort(byRank);   /* those: as in their box */
+    d.innerHTML=head(m.old?'old-branches':'more-branches',say('folded'),{n:l.length})+`<ul class="fl">${l.map(x=>{const all=desc(x);
+      return `<li data-into="${esc(x.id)}"><div class="ct ${cls(x)}">${gl(x)}<b>${esc(x.id)} ${esc(x.t)}</b></div>`
+        +(m.old?`<div class="mk">${sortMark(x)}</div>${x.reason?`<div class="up">${esc(x.reason)}</div>`:''}`:'')
+        +`${barIn(all)}<div class="up">${insideIn(all,all,SES.filter(s=>within(s.home,x.id)))}</div></li>`;}).join('')}</ul>`;}
+  if(kind==='docs'){const docs=D.docs.map((x,i)=>`<details${i<2?' open':''}><summary>${esc(x.file)}</summary><div class="md">${mdHtml(x.text)}</div></details>`);
+    if(GH.length)docs.splice(D.docs.length?1:0,0,goalHistory());   /* under goal.md and its history */
+    d.innerHTML=head('docs-title')+docs.join('');}
+  if(kind==='findings')d.innerHTML=head('findings')+`<ul class="fl">${D.findings.map(f=>`<li><b>${f.level==='error'?sayH('level-error'):sayH('level-warning')}</b> ${esc(f.text)}<span class="pf">${esc(f.path)}</span>`
+    +toAI(f.level==='error'?say('fix-error',{path:f.path}):say('fix-warning',{path:f.path}))+'</li>').join('')}</ul>`;
+  if(kind==='decided'){const days=[];for(const c of DECIDED){const day=c.time.slice(0,10), g=days[days.length-1];
+      if(g&&g.day===day)g.list.push(c);else days.push({day,list:[c]});}
+    d.innerHTML=head('top-decided',say('decided-days',{n:D.recent_days}))+days.map((g,i)=>`<details data-day="${esc(g.day)}"${i<OPEN_DAYS?' open':''}>`
+      +`<summary>${sayH('decided-day',{day:g.day.slice(5),n:g.list.length})}</summary><ul class="fl">${g.list.map(c=>`<li data-go="${esc(ri(c.id))}"><b>${esc(c.id)} ${esc(byId.get(c.id).t)}</b>${c.text?`<div class="cl">${esc(c.text)}</div>`:''}`
+      +`<span class="pf">${c.question?clip(1,sayH('question',{text:c.question})):''}${esc([when(c.time),c.session,stName(c.word)].join(' '))}</span></li>`).join('')}</ul></details>`).join('');}
+  if(kind==='drift')d.innerHTML=head('top-drift',say('drift-hint'))+`<ul class="fl">${DRIFT.map(f=>`<li${sById.has(f.id)?` data-go="${esc(rs(f.id))}"`:''}><b>${esc(D.labels.drift[f.code]||f.code)}</b><br>${esc(f.text)}<span class="pf">${esc(f.path)}</span></li>`).join('')}</ul>`;
+  if(kind==='compare'){d.innerHTML=(from==='ask'?`<div class="bk"><button data-back="ask">${sayH('back-to-ask')}</button>${steps('ask',ri(x.id))}</div>`:'')+head('compare-title',[x.id,x.t].join(' '))+compare(x);
+    fitTexts(d);}
+  if(kind==='detail')d.innerHTML=(from?`<div class="bk"><button data-back="${esc(from)}">${sayH('back-to-list')}</button>${steps(from,id)}</div>`:'')
+    +head(!it?'detail-session':it.step?'detail-step':it.frame?'detail-branch':'detail-item')+`<div class="det">${details(id)}</div>`
+    +(it&&it.guide?`<details open><summary>${sayH('guide-title')}</summary><div class="ps">${esc(it.guide.file)}</div><div class="md">${mdHtml(it.guide.text)}</div></details>`:'');
+  d.scrollTop=0;room(kind);
+  /* the count of 1 of the lists of ROWS stays pressed while the panel shows that list, or what was opened from a row of it */
+  const k=ROWS.has(kind)?kind:ROWS.has(panelFrom)?panelFrom:null;if(k)root.querySelector(`.chip[data-chip="${k}"]`).classList.add('act');
+  /* the name of the current step stays pressed while the panel shows its details */
+  root.querySelectorAll('.stepnm').forEach(b=>b.classList.toggle('act',panelKind==='detail'&&panelOf===ri(b.dataset.nowStep)));corner();}
+/* The lists of the counts above whose rows are items or sessions, each once, in the order of CHIPS: what is opened from a row
+   of one of them goes on to the row before or after it, and back in the list, its row is marked */
+const ROWS=new Set(['ask','running','stalled','carried','ready']);
+const inPanel=()=>panelKind==='compare'?ri(panelOf):panelOf;   /* the item or session whose details or alternatives the panel shows */
+function steps(from,r){const l=ROWS.has(from)?CHIPS.get(from):[], i=l.indexOf(r);if(i<0)return '';
+  return `<span class="nav"><button data-step="-1"${i?'':' disabled'}>${sayH('nav-prev')}</button><span>${sayH('nav-at',{n:i+1,total:l.length})}</span>`
+    +`<button data-step="1"${i<l.length-1?'':' disabled'}>${sayH('nav-next')}</button></span>`;}
+/* Back in a list: the boxes of the list are bright again, as its count left them. The row of r is marked, and when it is not
+   all to be seen, the list moves to put it in the middle. came, for checking: the row that is marked */
+function back(k,r){pinned=null;clear();
+  if(!ROWS.has(k)){panel(k);return;}
+  const refs=CHIPS.get(k);if(refs.length)focus(null,new Map(refs.map(q=>[q,''])));pinned='chip';panel(k);
+  const d=$('docs'), li=[...d.querySelectorAll('li[data-go]')].find(e=>e.dataset.go===r);$('stat').dataset.came=li?r:'';if(!li)return;
+  li.classList.add('came');const P=d.getBoundingClientRect(), R=li.getBoundingClientRect();
+  if(R.top<P.top||R.bottom>P.bottom)d.scrollTop+=R.top-P.top-Math.max(8,(d.clientHeight-R.height)/2);}
+function press(t){
+  if(t.closest('.goalbox')){pinned=null;clear();panel(panelKind==='docs'?null:'docs');return;}
+  /* the box inside a folded frame: the diagram shows that branch. The mark in the head of a frame: fold or unfold where it is */
+  const fb=t.closest('.fold'), fx=t.closest('.foldbox');
+  if(fx){drill(boxes.get(fx.dataset.key).fr);return;}
+  /* the 1 box of the branches that are not shown: the panel lists them. A second click closes it */
+  const mb=t.closest('.morebox');
+  if(mb){const of=boxes.get(mb.dataset.key).fr, was=panelKind==='more'&&panelOf===of;pinned=null;clear();panel(was?null:'more',of);return;}
+  if(fb){const id=fb.dataset.fold;HAND[id]=folded.has(id)?0:1;HAND[id]?folded.add(id):folded.delete(id);saveFold();pinned=null;clear();if(tied())panel(null);
+    glide(()=>{render();layout();refresh();});return;}
+  const pl=t.closest('.pilebtn');
+  if(pl){const b=boxes.get(pl.parentElement.dataset.key), p=pl.nextElementSibling;if(ANIM&&!p.hidden)ghost(p,'here');p.hidden=!p.hidden;
+    p.hidden?openPiles.delete(b.key):openPiles.add(b.key);pl.textContent=say(p.hidden?'pile-show':'pile-hide',{label:pl.dataset.lab});
+    glide(()=>{layout();refresh();});return;}
+  const sb=t.closest('.stub');
+  if(sb){const fr=boxes.get(sb.dataset.key).fr;expanded.has(fr)?expanded.delete(fr):expanded.add(fr);pinned=null;clear();if(tied())panel(null);
+    glide(()=>{render();layout();refresh();});return;}
+  /* A box, a row inside a box, or the head of a frame: its details come in the panel on the right, and for a step how to
+     work in it under them. An item whose children are alternatives opens them side by side instead, with its details
+     under them. That panel goes with the box: it closes when the box is clicked again and when no box is chosen, and it
+     shows another box when that one is clicked. The folding and the older sessions above make the boxes again: no box
+     is chosen then. With a list open, or the details of a row of a list, the details have a button back to that list */
+  const e=t.closest('[data-ref]');
+  if(e){const r=e.dataset.ref, x=r[0]==='i'?byId.get(r.slice(2)):null, from=LISTS[panelKind]?panelKind:panelKind==='detail'?panelFrom:null;
+    if(pinned===r){pinned=null;clear();if(tied())panel(null);return;}
+    focus(r,relOf(r));pinned=r;
+    if(x&&picks(x))panel('compare',x.id);else{panel('detail',r,from);aside(r);}
+    return;}
+  pinned=null;clear();if(tied())panel(null);}
+
+/* The pointer over a box leaves what is related to it bright once it has stayed on that box for HOVER_MS, and off the boxes the
+   diagram is bright again after the same wait: a pointer that only goes across the diagram, on its way to a button, does not
+   turn it dim and bright again. The dimming itself is a short movement (the styles). ?hover=0: at once */
+const HOVER_MS=Q.has('hover')?+Q.get('hover'):150;
+let hovering=0;
+function hover(r){clearTimeout(hovering);
+  const now=()=>{if(pinned||drag)return;if(!r){if(FOCUS)clear();}else if(!FOCUS||FOCUS.self!==r)focus(r,relOf(r));};
+  if(HOVER_MS>0)hovering=setTimeout(now,HOVER_MS);else now();}
+root.addEventListener('mouseover',e=>{if(pinned||drag)return;const t=e.target.closest('[data-ref]');if(t)hover(t.dataset.ref);});
+root.addEventListener('mouseout',e=>{if(pinned||drag)return;const t=e.target.closest('[data-ref]');if(t&&!t.contains(e.relatedTarget))hover(null);});
+/* In the panel: the button closes it, or goes back to the list that the panel was opened from. A panel that goes with a box
+   gives up that box as it closes. The button in the details of an alternative shows it beside the others, as a click on the
+   box of the item above it does. A row of a list that is about a box leaves that box bright, and moves to it. A row of the
+   branches that are not shown starts the diagram from that branch. A link opens its file and does nothing else: the row
+   that it is in is not followed. "Previous" and "next" open the row before or after, as a click on that row does */
+$('docs').addEventListener('click',e=>{if(e.target.closest('a'))return;
+  if(e.target.closest('[data-close]')){if(tied()){pinned=null;clear();}panel(null);return;}
+  const wh=e.target.closest('[data-whole]');if(wh){whole(wh);return;}
+  const at=e.target.closest('[data-at]');if(at){const [row,col]=at.dataset.at.split(',').map(Number);flip({id:panelOf,row,col});return;}
+  const cp=e.target.closest('[data-copy]');if(cp){copy(cp);return;}
+  const sp=e.target.closest('[data-step]');if(sp){const l=CHIPS.get(panelFrom), n=l[l.indexOf(inPanel())+(+sp.dataset.step)];if(n)lead(n,panelFrom);return;}
+  const bk=e.target.closest('[data-back]');if(bk){back(bk.dataset.back,inPanel());return;}
+  const tc=e.target.closest('[data-tocmp]');if(tc){const r=ri(tc.dataset.tocmp);focus(r,relOf(r));pinned=r;panel('compare',tc.dataset.tocmp);return;}
+  const br=e.target.closest('[data-into]');if(br){drill(br.dataset.into);return;}
+  const g=e.target.closest('[data-go]');if(g)lead(g.dataset.go,panelKind);});
+$('crumb').addEventListener('click',e=>{const b=e.target.closest('button');if(b)drill(b.dataset.up);});
+vp.addEventListener('pointerdown',e=>{if(e.button!==0||e.target.closest('.tools,.stat,.docs,.crumb,.corner'))return;
+  const bx=e.target.closest('.box'), fh=e.target.closest('.fhead');
+  const list=bx?[boxes.get(bx.dataset.key)]:fh?members(fh.parentElement.dataset.br):null;
+  drag={x:e.clientX,y:e.clientY,tx,ty,moved:false,target:e.target,list,orig:list&&list.map(b=>({b,x:b.x,y:b.y}))};
+  try{vp.setPointerCapture(e.pointerId);}catch(_){}});
+/* A drag moves the canvas, or the box or frame that it starts on. The box that is chosen stays chosen, and the panel stays.
+   When a box or a frame starts to move, the pointer becomes that of moving (moving) */
+vp.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
+  if(!drag.moved){if(Math.hypot(dx,dy)<4)return;drag.moved=true;vp.classList.toggle('moving',!!drag.list);
+    if(drag.list)drag.list.forEach(b=>b.el.classList.add('dragging'));else{vp.classList.add('panning');byHand();}}
+  if(drag.orig){drag.orig.forEach(o=>{o.b.x=Math.round(o.x+dx/z);o.b.y=Math.round(o.y+dy/z);place(o.b);});placeFrames();route();}
+  else{tx=drag.tx+dx;ty=drag.ty+dy;view();}});
+function drop(e){if(!drag)return;const d=drag;drag=null;try{vp.releasePointerCapture(e.pointerId);}catch(_){}
+  vp.classList.remove('panning','moving');if(d.list)d.list.forEach(b=>b.el.classList.remove('dragging'));
+  if(!d.moved){if(e.type==='pointerup')press(d.target);return;}
+  if(d.orig){d.orig.forEach(o=>P.set(o.b.key,{x:o.b.x,y:o.b.y}));save();refresh();}else $('stat').dataset.pan=Math.round(tx)+','+Math.round(ty);}
+vp.addEventListener('pointerup',drop);vp.addEventListener('pointercancel',drop);
+vp.addEventListener('wheel',e=>{if(e.target.closest('.docs'))return;const R=vp.getBoundingClientRect();
+  if(e.ctrlKey||e.metaKey){e.preventDefault();byHand();zoomAt(e.clientX-R.left,e.clientY-R.top,z*Math.exp(-e.deltaY*0.0018));}
+  else if(!embedded){e.preventDefault();byHand();tx-=e.deltaX;ty-=e.deltaY;view();}},{passive:false});
+/* The buttons of the zoom, and the button of the whole diagram: with the panel on the right open, all of the diagram is in
+   the part beside it (the panel of the alternatives lies over all of the canvas: the diagram is as without it) */
+$('tools').addEventListener('click',e=>{const a=e.target.closest('button');if(!a)return;const W=vp.clientWidth/2, H=vp.clientHeight/2, to=f=>{byHand();smooth(f);};
+  ({out:()=>to(()=>zoomAt(W,H,z/1.25)),in:()=>to(()=>zoomAt(W,H,z*1.25)),one:()=>to(()=>zoomAt(W,H,1)),
+    fit:()=>to(()=>fit(null,0,panelKind==='compare'?0:beside())),
+    reset:()=>{P.clear();save();HAND={};saveFold();CAMS.clear();go(VR);},   /* what was folded or opened by hand is given up too, and where the screen was before a branch */
+    around:()=>{AROUND=!AROUND;try{localStorage.setItem(KEY+':around',AROUND?'1':'0');}catch(_){}showAround();route();}})[a.dataset.act]();checks();});
+/* The lists above the diagram: a click leaves only their boxes bright, and moves to them when they are off the screen */
+const CHIPS=new Map();
+/* Each of them also opens as a list in the panel on the right. This is how many rows each list has: one with no row does not open */
+const LISTS={ask:()=>D.top.ask.length,running:()=>D.top.running.length,stalled:()=>D.top.stalled.length,carried:()=>D.top.carried.length,
+  ready:()=>D.top.ready.length,findings:()=>D.findings.length,decided:()=>DECIDED.length,drift:()=>DRIFT.length};
+$('now').addEventListener('click',e=>{const ch=e.target.closest('.chip');if(!ch)return;const was=ch.classList.contains('act'), k=ch.dataset.chip, refs=CHIPS.get(k), notes=!!LISTS[k]&&LISTS[k]()>0;
+  pinned=null;clear();if(LISTS[k]||LISTS[panelKind]||tied())panel(notes&&!was?k:null);
+  if(was||!(refs.length||notes))return;
+  if(refs.length){focus(null,new Map(refs.map(r=>[r,''])));smooth(()=>reveal(refs));}ch.classList.add('act');pinned='chip';});
+$('lgbtn').addEventListener('click',()=>legend($('foot').hidden));
+/* The name of the current step: a click shows the details of the step and how to work in it, as a click on the head of its
+   frame does, and a second click closes them. The diagram moves only so that the frame is beside the panel */
+$('counts').addEventListener('click',e=>{const b=e.target.closest('[data-now-step]');if(!b)return;const r=ri(b.dataset.nowStep);
+  if(pinned===r&&panelKind==='detail'){pinned=null;clear();panel(null);return;}
+  focus(r,relOf(r));pinned=r;panel('detail',r);aside(r);});
+/* The pictures over each other: a button of an alternative or a click on the picture changes the alternative */
+$('flip').addEventListener('click',e=>{if(e.target.closest('[data-close]')){flip(null);return;}
+  const b=e.target.closest('.seg [data-to]');if(b){flip({...FLIP,col:+b.dataset.to});return;}
+  if(e.target.closest('.stage'))flip({...FLIP,col:FLIP.col+1});});
+/* With the pictures over each other, the arrows change the alternative and the row, and Escape closes only them. A key that
+   is typed into a field is for that field. Escape closes the field that finds before anything else */
+const STEPS={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]};
+const typing=e=>{const t=e.target;return !!t&&(!!t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName||''));};
+document.addEventListener('keydown',e=>{if(FLIP&&STEPS[e.key]&&!typing(e)){e.preventDefault();const [dr,dc]=STEPS[e.key];flip({...FLIP,row:FLIP.row+dr,col:FLIP.col+dc});return;}
+  if(e.key!=='Escape')return;if(!$('find').hidden){finder(false);return;}if(FLIP){flip(null);return;}pinned=null;clear();panel(null);legend(false);});
+
+/* ---------- finding an item or a session ----------
+   The button with the magnifying glass, or the key / when no field is typed in, opens the field under the group of the
+   buttons. Each letter that is typed lists the items and sessions again, FIND_MAX at most, in 4 groups: the one whose ID is
+   what is typed, those whose ID starts with it, those whose ID or name has it, and those that have it in another text: the
+   purpose, what to do next, and in the history the questions, the recommendations, what was decided and the reasons (the
+   newest first). In a group, the items come before the sessions, in the order of their IDs. Under a candidate of the last
+   group is the part of that text around what was found, with the name of the text. The letters are compared in NFKC and
+   in small letters, with a dash as a hyphen: ｓ４－２ finds S4-2. The up and down keys choose a candidate, and Enter or a
+   click opens it as a row of a list does, without a list to go back to. The field closes then and keeps what was typed:
+   when it opens again, the candidate that was opened is chosen. Escape and a press anywhere else close it.
+   For checking: find (the candidates), find-total (how many were found), find-open, found (the one that was opened) */
+const FIND_MAX=8, BEFORE=12, AFTER=60;
+const FIND_ICON='<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4.8"/><path d="M10.4 10.4 L14.2 14.2"/></svg>';
+/* A text as it is compared, and where each of its letters starts in the text. A letter and the marks after it are
+   normalized together (ｶﾞ is ガ). The dashes are a hyphen, and so is ー between 2 letters or digits of ASCII: a Japanese
+   IME types - as ー */
+const MARK=new RegExp('[\\p{M}'+String.fromCharCode(0xFF9E,0xFF9F)+']','u'),
+  DASH=new RegExp('['+String.fromCharCode(0x2010)+'-'+String.fromCharCode(0x2015,0x2212)+']','g'),
+  LONG=new RegExp('(?<=[0-9a-z])'+String.fromCharCode(0x30FC)+'(?=[0-9a-z])','g');
+function fold(s){s=String(s||'');let t='';const at=[];
+  for(let i=0;i<s.length;){let j=i+(s.codePointAt(i)>0xFFFF?2:1);while(j<s.length&&MARK.test(s[j]))j++;
+    const f=s.slice(i,j).normalize('NFKC').toLowerCase();for(let k=0;k<f.length;k++)at.push(i);t+=f;i=j;}
+  at.push(s.length);return {t:t.replace(DASH,'-').replace(LONG,'-'),at};}
+let FINDS=null, FIND={list:[],cur:0,q:''};
+/* The items and sessions with their texts, as they are compared: made when the field lists for the first time. In the
+   history, what was decided is the line after a question, and the ID of an item below is not a text */
+function finds(){if(FINDS)return FINDS;
+  const one=(r,id,t,texts)=>({r,id,t,idF:fold(id).t,tF:fold(t).t,texts:texts.filter(v=>v[1]).map(([k,v])=>[k,v,fold(v).t])});
+  const lines=x=>{const out=[];let asked=false;
+    x.log.forEach(l=>{if(l.word==='carry')return;const memo=l.memo||[], m=memo.filter(Boolean);
+      if(l.word==='ask')out.unshift(['find-question',memo[0]],['find-rec',memo[1]]);
+      else if(asked)out.unshift(['find-decided',m.join(D.labels.bar)]);
+      else if(!(l.word==='doing'&&byId.has(m[0])))out.unshift(['pop-reason',m.join(D.labels.bar)]);
+      asked=l.word==='ask';});
+    return out;};
+  FINDS=[...IT.map(x=>one(ri(x.id),x.id,x.t,[['pop-next',x.next],['pop-purpose',x.why],...lines(x)])),
+    ...SES.map(s=>one(rs(s.id),s.id,s.t,[['pop-purpose',s.why]]))];
+  return FINDS;}
+/* What has q (as it is compared), in the order of its 4 groups. w: the other text that has it */
+function search(q){if(!q)return [];const out=[];
+  finds().forEach(e=>{const g=e.idF===q?0:e.idF.startsWith(q)?1:e.idF.includes(q)||e.tF.includes(q)?2:3, w=g===3?e.texts.find(v=>v[2].includes(q)):null;
+    if(g<3||w)out.push({e,g,w});});
+  return out.sort((a,b)=>a.g-b.g||(a.e.r[0]==='s')-(b.e.r[0]==='s')||a.e.id.localeCompare(b.e.id,'en',{numeric:true}));}
+/* A text with what was found marked: n letters from the letter k of the text as it is compared. part: only the letters
+   around it */
+function marked(s,k,n,part){const at=fold(s).at, a=at[k], b=at[k+n], from=part?Math.max(0,a-BEFORE):0, to=part?Math.min(s.length,b+AFTER):s.length;
+  return (from?'…':'')+esc(s.slice(from,a))+`<mark>${esc(s.slice(a,b))}</mark>`+esc(s.slice(b,to))+(to<s.length?'…':'');}
+function findList(){const box=$('fdin'), q=fold(box.value).t.trim(), all=search(q), l=all.slice(0,FIND_MAX);
+  if(q!==FIND.q)FIND.cur=0;FIND={list:l,cur:Math.min(FIND.cur,Math.max(0,l.length-1)),q};
+  const name=(v,f,g)=>{const k=g<3?f.indexOf(q):-1;return k<0?esc(v):marked(v,k,q.length);};
+  $('fdl').innerHTML=l.map(({e,g,w},i)=>{const x=e.r[0]==='i'?byId.get(e.id):null, s=x?null:sById.get(e.id);
+    return `<li id="fdo-${i}" role="option" data-find="${i}" class="${i===FIND.cur?'cur':''}" aria-selected="${i===FIND.cur}"><div class="fn${x?' '+cls(x):''}">`
+      +(x?gl(x):`<i class="sg sg-${s.stall||s.cut?'stall':s.open?'open':'done'}"></i>`)+`<span><b>${name(e.id,e.idF,g)}</b> ${name(e.t,e.tF,g)}</span></div>`
+      +(w?`<div class="fx"><span class="lab">${sayH(w[0])}</span>${marked(w[1],w[2].indexOf(q),q.length,true)}</div>`:'')+'</li>';}).join('');
+  $('fds').textContent=!q?say('find-hint'):!all.length?say('find-none'):all.length>l.length?say('find-more',{n:l.length,total:all.length}):'';
+  box.setAttribute('aria-activedescendant',l.length?'fdo-'+FIND.cur:'');
+  Object.assign($('stat').dataset,{find:l.map(c=>c.e.r).join(' '),findTotal:all.length});}
+function findMove(n){const l=FIND.list;if(!l.length)return;FIND.cur=(n%l.length+l.length)%l.length;
+  [...$('fdl').children].forEach((e,i)=>{e.classList.toggle('cur',i===FIND.cur);e.setAttribute('aria-selected',i===FIND.cur);});
+  $('fdl').children[FIND.cur].scrollIntoView({block:'nearest'});$('fdin').setAttribute('aria-activedescendant','fdo-'+FIND.cur);}
+function findOpen(n){const c=FIND.list[n];if(!c)return;FIND.cur=n;finder(false);lead(c.e.r,'find');$('stat').dataset.found=c.e.r;}
+function finder(open){const f=$('find'), b=$('fdbtn'), box=$('fdin');
+  if(open){legend(false);f.hidden=false;findAt();findList();box.focus();box.select();}
+  else{if(ANIM&&!f.hidden)ghost(f);f.hidden=true;if(document.activeElement===box)box.blur();}
+  [b,box].forEach(e=>e.setAttribute('aria-expanded',open));b.classList.toggle('open',open);$('stat').dataset.findOpen=open?1:0;}
+/* Under the group of the buttons, with its right edge at theirs, as the legend is. It ends 12 above the bottom of the canvas */
+function findAt(){const f=$('find'), R=root.getBoundingClientRect(), g=$('fdbtn').closest('.grp').getBoundingClientRect(), y=Math.round(g.bottom-R.top)+8;
+  Object.assign(f.style,{top:y+'px',right:Math.max(8,Math.round(R.right-g.right))+'px',maxHeight:Math.max(160,Math.round(R.height-y-12))+'px'});}
+$('fdbtn').addEventListener('click',()=>finder($('find').hidden));
+$('fdin').addEventListener('input',findList);
+/* While an IME converts what is typed, its keys are its own: Enter then ends the converting, and opens nothing */
+$('fdin').addEventListener('keydown',e=>{if(e.isComposing||e.keyCode===229)return;const k=e.key;
+  if(k==='ArrowDown'||k==='ArrowUp')findMove(FIND.cur+(k==='ArrowDown'?1:-1));
+  else if(k==='Enter')findOpen(FIND.cur);
+  else if(k==='Escape')finder(false);
+  else return;
+  e.preventDefault();e.stopPropagation();});
+$('fdl').addEventListener('click',e=>{const c=e.target.closest('[data-find]');if(c)findOpen(+c.dataset.find);});
+document.addEventListener('pointerdown',e=>{if(!$('find').hidden&&!e.target.closest('#find,#fdbtn'))finder(false);},true);
+document.addEventListener('keydown',e=>{if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.isComposing&&!typing(e)){e.preventDefault();finder(true);}});
+
+const tool=k=>$('tools').querySelector(`[data-act="${k}"]`);
+/* 3 buttons are pictures, with their name in words when the pointer is on them. The whole diagram: the 4 corners of the screen
+   around a box. Back to the automatic layout: an arrow that turns back, beside 3 boxes in order */
+const FIT_ICON='<svg class="ic-fit" viewBox="0 0 24 16" aria-hidden="true"><path class="il" d="M3.5 5.5 V2 H7.5 M16.5 2 H20.5 V5.5 M20.5 10.5 V14 H16.5 M7.5 14 H3.5 V10.5"/>'
+  +'<rect class="ib" x="8.5" y="5.5" width="7" height="5" rx="1.2"/></svg>';
+const RESET_ICON='<svg class="ic-reset" viewBox="0 0 24 16" aria-hidden="true"><path class="il" d="M7.6 5.2 A4 4 0 1 0 8.6 10.6"/><path class="ih" d="M5.2 2.6 L9.6 3.6 L6.6 7 z"/>'
+  +'<rect class="ib" x="14.5" y="1.5" width="5" height="4" rx="1"/><rect class="ib" x="11.5" y="10.5" width="5" height="4" rx="1"/><rect class="ib" x="18" y="10.5" width="5" height="4" rx="1"/>'
+  +'<path class="il thin" d="M17 5.5 V8 M14 10.5 V8 H20.5 V10.5"/></svg>';
+const picture=(k,icon,name)=>{const b=tool(k);b.innerHTML=icon;b.title=name;b.setAttribute('aria-label',name);};
+/* The button of the way around is a picture: an arrow that goes over a box (on, in colour), or through a box (off) */
+const AROUND_ON='<svg class="ic-around" viewBox="0 0 24 16" aria-hidden="true"><rect class="ib" x="9" y="7" width="6" height="7" rx="1.2"/>'
+  +'<path class="il" d="M1.5 11 H4 Q6 11 6 9 V5.5 Q6 3.5 8 3.5 H16 Q18 3.5 18 5.5 V9 Q18 11 20 11 H20.5"/><path class="ih" d="M19.5 8.2 L23.3 11 L19.5 13.8 z"/></svg>';
+const AROUND_OFF='<svg class="ic-through" viewBox="0 0 24 16" aria-hidden="true"><rect class="ib" x="9" y="3.5" width="6" height="9" rx="1.2"/>'
+  +'<path class="il" d="M1.5 8 H20"/><path class="ih" d="M19.5 5.2 L23.3 8 L19.5 10.8 z"/></svg>';
+function showAround(){const b=tool('around'), name=say(AROUND?'around-on':'around-off');b.innerHTML=AROUND?AROUND_ON:AROUND_OFF;
+  b.title=say('around-hint',{state:name});b.setAttribute('aria-label',name);b.setAttribute('aria-pressed',AROUND);}
+/* The counts, and the words of the legend and of the buttons. The mark of a count is the mark that its boxes have in the diagram:
+   the mark of a status, a session with a line along its top, a dashed arrow. The 3 counts after the line have a small square */
+function drawNow(){const T=D.top, stall=T.stalled.filter(i=>sById.has(i)).map(i=>sById.get(i)), noted=D.check.errors+D.check.warnings;
+  const chip=(k,l,mark,refs,n,ex)=>{CHIPS.set(k,refs);
+    return `<button class="chip c-${k}${n?'':' zero'}" data-chip="${k}" title="${sayH(l)}" aria-label="${sayH(l)} ${n}">${mark}<span>${sayH(l)}</span><b>${n}</b>${ex?`<span class="cx">${esc(ex)}</span>`:''}</button>`;};
+  const g=s=>`<i class="g g-${s} s-${s}"></i>`, sg=c=>`<i class="sg sg-${c}"></i>`, ng=hot=>`<i class="ng${hot?' hot':''}"></i>`;
+  const ag='<svg class="ag" viewBox="0 0 16 10" aria-hidden="true"><path class="al" d="M1 5H9.5"/><path class="ah" d="M9 1.6 L15 5 L9 8.4z"/></svg>';
+  /* The current steps come first: a click on a name shows the details of that step. With an error in the records, the count of
+     the findings comes next, before the items that wait for a decision, and says how many are errors and how many warnings.
+     Without one, it is the last count, as "findings" */
+  const now=(T.step||[]).filter(i=>byId.has(i)).map(i=>byId.get(i)), E=D.check.errors, W=D.check.warnings;
+  const steps=now.length?`<span class="steps"><span class="lab">${sayH('step-now')}</span>`+now.map(x=>`<button class="stepnm ${cls(x)}" data-now-step="${esc(x.id)}" `
+    +`title="${sayH('step-now-hint',{name:x.t})}" aria-label="${sayH('step-now')} ${esc(x.t)}">${gl(x)}<span>${esc(x.t)}</span></button>`).join('')+'</span><i class="sep"></i>':'';
+  const errors=()=>{CHIPS.set('findings',[...FOUND.keys()]);const said=sayH('top-errors',{errors:E,warnings:W});
+    return `<button class="chip c-findings c-error" data-chip="findings" title="${said}" aria-label="${said}"><i class="ng bad"></i>`
+      +`<span>${sayH('top-errors-name')}</span><b>${E}</b><span class="and">${sayH('top-warnings-name')}</span><b>${W}</b></button>`;};
+  $('counts').innerHTML=steps+(E?errors():'')+chip('ask','top-ask',g('ask'),T.ask.map(ri),T.ask.length)
+    +chip('running','top-running',sg('open'),T.running.map(rs),T.running.length,T.running.length>1?say('top-parallel',{n:T.running.length}):'')
+    +chip('stalled','top-stalled',sg('stall'),T.stalled.map(rs),T.stalled.length,stall.length?say('top-days',{n:Math.max(...stall.map(s=>s.idle))}):'')
+    +chip('carried','top-carried',ag,T.carried.map(ri),T.carried.length)+chip('ready','top-ready',g('todo'),T.ready.map(ri),T.ready.length)
+    +'<i class="sep"></i>'+chip('decided','top-decided',ng(false),[...new Set(DECIDED.map(c=>ri(c.id)))],DECIDED.length)
+    +chip('drift','top-drift',ng(DRIFT.length>0),[...new Set(DRIFT.filter(f=>sById.has(f.id)).map(f=>rs(f.id)))],DRIFT.length)
+    +(E?'':chip('findings','findings',ng(noted>0),[...FOUND.keys()],noted));
+  const first=now[0], guide=$('guide');guide.hidden=!EMPTY;
+  guide.textContent=!EMPTY?'':first?say('empty-guide',{step:first.t}):say('empty-guide-plain');
+  $('built').textContent=say('built',{time:when(D.built)});$('fresh').textContent=say('fresh');$('fresh').title=say('fresh-hint');$('lgbtn').textContent=say('legend');
+  const fb=$('fdbtn');fb.innerHTML=FIND_ICON;fb.title=say('find');fb.setAttribute('aria-label',say('find'));fb.setAttribute('aria-keyshortcuts','/');
+  $('fdin').placeholder=say('find-place');$('fdin').setAttribute('aria-label',say('find'));
+  tool('out').title=say('zoom-out');tool('one').title=say('zoom-one');tool('in').title=say('zoom-in');picture('fit',FIT_ICON,say('fit'));picture('reset',RESET_ICON,say('reset'));showAround();
+  const ln=(c,d,k)=>`<span class="lg"><svg><path class="edge ${c}" d="M1,5 H26" marker-end="url(#hr-m-${d})"/></svg>${sayH(k)}</span>`;
+  $('foot').innerHTML=`<div class="lgc"><div class="lgh">${sayH('legend-status')}</div>`
+    +['todo','doing','done','ask','hold','dropped'].map(s=>`<span class="lg s-${s}"><i class="g g-${s}"></i>${esc(stName(s))}</span>`).join('')
+    +`<span class="lg s-done"><i class="g g-done claim"></i>${sayH('legend-no-evidence')}</span></div>`
+    +`<div class="lgc"><div class="lgh">${sayH('legend-arrows')}</div>`+ln('seq','n','legend-seq')+ln('work','b','legend-work')+ln('carry','n','legend-carry')+ln('dep','n','legend-dep')
+    +`<div class="lgh">${sayH('legend-around')}</div><span class="lg"><i class="ar"></i>${sayH('legend-around-text')}</span></div>`;}
+
+/* ---------- a new diagram ----------
+   `branchrail build` writes map.built.js beside the page: 1 line that calls branchrailBuilt with the stamp of the diagram that is
+   in the folder now. The page reads that file when it is loaded and then every LOOK_MS. A stamp that is not its own: a new
+   diagram was made. A page that nobody saw since the look before loads it at once: the tab was not the one on the screen,
+   or the user has just come back to it. A page that is seen stays as it is, and shows a button in the place of the time of
+   the diagram: a press loads the new diagram.
+   A page that has no such file beside it at the first look was handed over as 1 file: it does not look again.
+   The stamp that the page was loaded again for is kept for this tab. So a stamp that does not go with the page in the folder
+   loads the page again once, and then shows the button.
+   The first look comes after the page is loaded. A file that is still being read keeps the page "loading", and a browser
+   does not keep the step before in its history when a page that is loading moves to another frame of the diagram */
+const LOOK_MS=2000, STAMP=D.stamp||'';
+let BUILT='map.built.js', renew=()=>{keep();location.reload();}, away=document.hidden, hasFile=false, looking=0;
+const once=s=>{try{if(sessionStorage.getItem(KEY+':renewed')===s)return false;sessionStorage.setItem(KEY+':renewed',s);return true;}catch(_){return false;}};
+window.branchrailBuilt=stamp=>{hasFile=true;const st=$('stat'), other=String(stamp)!==STAMP;
+  if(other&&away&&once(String(stamp))){st.dataset.fresh='loaded';renew();return;}
+  $('fresh').hidden=!other;$('built').hidden=other;st.dataset.fresh=other?'new':'same';corner();};
+/* Where the button of a new diagram is: in the place of the time, at the bottom right. While the panel on the right is open,
+   it is beside the panel, 8 left of its bottom left corner. When that leaves it no room (the panel of the alternatives, a
+   narrow canvas, the row of the checks at the bottom left), it lies over the bottom of the panel, and the panel leaves room
+   for it. The time stays where it is: it is under the panel while that is open, as it was.
+   fresh-at, for checking: right, beside or over */
+function corner(){const c=$('corner'), d=$('docs'), st=$('stat');let at='right';
+  if(!d.hidden&&!$('fresh').hidden){const x=d.offsetLeft-8, left=st.hidden?8:st.offsetLeft+st.offsetWidth+8;
+    at=!d.classList.contains('wide')&&x-c.offsetWidth>=left?'beside':'over';}
+  c.style.right=at==='beside'?vp.clientWidth-(d.offsetLeft-8)+'px':'';c.classList.toggle('over',at==='over');d.classList.toggle('under',at==='over');
+  st.dataset.freshAt=at;}
+/* Just before the page is loaded again for a new diagram, what the user looks at is kept for this tab, and given back once
+   when the new diagram is drawn: the branch, the zoom, the panel on the right (what it shows, of what, and the list it was
+   opened from) and how far its list is moved down. The place is given back by a box: the chosen one, or else the box nearest
+   the middle of what is seen of the canvas. In the new diagram that box is where it was on the screen, at the same zoom.
+   When it is not in the new diagram (it is gone, or inside a folded frame), the place is given back as it was. The pictures
+   over each other, the legend and a drag are not kept. The browser may keep nothing: the diagram is drawn as it opens then.
+   restored, for checking: mark (given back by the box), place (by the place), or nothing */
+const KEPT=KEY+':kept';
+function keep(){const d=$('docs'), st=$('stat').dataset, chosen=pinned&&pinned!=='chip'?pinned:null;let mark=chosen?spot(chosen):null;
+  if(!mark){const cx=beside()/2, cy=(over()+vp.clientHeight)/2;let near=Infinity;
+    boxes.forEach(b=>{const far=Math.hypot((b.x+b.w/2)*z+tx-cx,(b.y+b.h/2)*z+ty-cy);if(far<near){near=far;mark=b;}});}
+  const v={at:VR,z,tx,ty,chosen,mark:mark?{key:mark.key,x:mark.x*z+tx,y:mark.y*z+ty}:null,room:ROOM,
+    panel:panelKind?{kind:panelKind,of:panelOf,from:panelFrom,scroll:d.scrollTop}:null};
+  st.keep=JSON.stringify(v);try{sessionStorage.setItem(KEPT,st.keep);}catch(_){}}
+function restore(){let v=null;try{v=JSON.parse(sessionStorage.getItem(KEPT)||'null');sessionStorage.removeItem(KEPT);}catch(_){}
+  const st=$('stat').dataset;if(!v||typeof v!=='object')return;
+  const known=r=>typeof r==='string'&&(r[0]==='i'?byId.has(r.slice(2)):r[0]==='s'&&sById.has(r.slice(2)));
+  if(v.at!==VR&&(v.at===ROOT||byId.has(v.at)&&byId.get(v.at).frame)){setView(v.at);layout();route();toHash();}
+  z=Math.max(0.2,Math.min(2,+v.z||z));const m=v.mark&&typeof v.mark.key==='string'?rectOf(v.mark.key):null;
+  if(m&&m.key===v.mark.key){tx=v.mark.x-m.x*z;ty=v.mark.y-m.y*z;st.restored='mark';}else{tx=+v.tx||0;ty=+v.ty||0;st.restored='place';}
+  view();
+  const p=v.panel&&typeof v.panel==='object'?v.panel:null, k=p&&p.kind, from=p&&LISTS[p.from]?p.from:null;
+  if(k==='detail'&&known(p.of)){focus(p.of,relOf(p.of));pinned=p.of;panel('detail',p.of,from);}
+  else if(k==='compare'&&byId.has(p.of)&&picks(byId.get(p.of))){const r=ri(p.of);focus(r,relOf(r));pinned=r;panel('compare',p.of,from);}
+  else if(LISTS[k]&&LISTS[k]()>0){const refs=CHIPS.get(k)||[];if(refs.length)focus(null,new Map(refs.map(r=>[r,''])));pinned='chip';panel(k);
+    root.querySelector(`.chip[data-chip="${k}"]`).classList.add('act');}
+  else if(k==='docs')panel('docs');
+  else if(k==='more'&&MORE.has(p.of))panel('more',p.of);
+  /* the panel opened where the screen is now: where it goes as the panel closes is where it went before, moved as the screen was */
+  if(ROOM&&v.room&&v.room.before){const b=v.room.before;ROOM={before:{tx:+b.tx+tx-(+v.tx),ty:+b.ty+ty-(+v.ty),z:+b.z||z},moved:!!v.room.moved};}
+  if(p&&!$('docs').hidden)$('docs').scrollTop=+p.scroll||0;}
+function look(){const s=document.createElement('script'), st=$('stat');s.src=BUILT+'?'+Date.now();st.dataset.looks=(+st.dataset.looks||0)+1;
+  s.onload=()=>{s.remove();away=document.hidden;};
+  s.onerror=()=>{s.remove();if(!hasFile){clearInterval(looking);st.dataset.fresh='none';}};
+  document.head.appendChild(s);}
+function watch(){if(!STAMP)return;$('fresh').addEventListener('click',()=>renew());
+  const first=()=>{look();looking=setInterval(look,LOOK_MS);};
+  if(document.readyState==='complete')first();else window.addEventListener('load',first);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)away=true;else if(hasFile)look();});}
+
+/* ---------- starting ---------- */
+/* The counts and the buttons are 1 line when they fit: as they are, or closer together (t1), or closer together and without the
+   names of the counts of 0 (t2). When none of these is 1 line, they are closer together in 2 lines or more.
+   top-fit says which: 0, 1, 2, or 3 for more lines */
+function fitTop(){const n=$('now'), c=n.classList, one=()=>n.querySelector('.side').offsetTop===$('counts').offsetTop;
+  c.remove('t1','t2');let level=0;
+  if(!one()){c.add('t1');level=1;if(!one()){c.add('t2');level=2;if(!one()){c.remove('t2');level=3;}}}
+  $('stat').dataset.topFit=level;}
+/* The canvas fills the window, down from where it starts. --hr-over is the height of what lies over its top: the way from the
+   goal and the panel on the right start below that */
+function size(){fitTop();if(!embedded) vp.style.height=Math.max(460,window.innerHeight-vp.getBoundingClientRect().top)+'px';
+  root.style.setProperty('--hr-over',over()+'px');$('stat').dataset.floats=over();if(!$('foot').hidden)legend(true);if(!$('find').hidden)findAt();corner();}
+drawNow();size();setView(hashId());layout();route();fit();watch();
+/* Inside another page, the height of the canvas follows what is in it, not the window */
+if(embedded){const b=bounds([...boxes.values(),...frames.values()]);vp.style.height=Math.round(Math.max(460,Math.min(720,b.h*z+110+over())))+'px';fit();}
+/* Loaded again for a new diagram: what the user looked at before comes back */
+restore();
+$('stat').dataset.msDrawn=Math.round(performance.now());
+window.addEventListener('resize',()=>{size();checks();});
+/* For checking the page (after ? in the URL): break=1 puts 2 boxes in bad places / zoom=0.5 / wheel=-300 / drag=<box, frame or bg>,dx,dy /
+   click=<selector>, which can be there more than once: the clicks are made in their order.
+   Read when the page starts: fold=<frames> / budget=<limit>[,<second limit>] / around=0 / wrap=0 / anim=0 / ms=<length of the movement>.
+   After #: the frame to start from */
+function asked(){
+if(Q.get('break')==='1'){const c=[...boxes.values()].filter(q=>q.kind==='card'), g=boxes.get('goal'), f=[...frames.values()].find(q=>L.get(q.id).depth===1);
+  if(g&&c.length>1&&f){const x2=f.x+f.w/2, x1=clamp(x2,g.x+14,g.x+g.w-14);
+    P.set(c[c.length-1].key,{x:c[0].x+40,y:c[0].y+10});P.set(c[c.length-2].key,{x:(x1+x2)/2-CW/2,y:(g.y+g.h+f.y)/2-20});layout();refresh();}}
+if(Q.get('zoom')){zoomAt(vp.clientWidth/2,vp.clientHeight/2,+Q.get('zoom'));checks();}
+if(Q.get('wheel')){const R=vp.getBoundingClientRect();
+  vp.dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,ctrlKey:true,deltaY:+Q.get('wheel'),clientX:R.left+R.width/2,clientY:R.top+R.height/2}));checks();}
+if(Q.get('drag')){const [k,dx,dy]=Q.get('drag').split(','), el=k==='bg'?vp:isF(k)?frames.get(k.slice(6)).head:boxes.get(k).el, r=el.getBoundingClientRect(), x=r.left+12, y=r.top+8;
+  const ev=(t,x,y)=>new PointerEvent(t,{bubbles:true,clientX:x,clientY:y,button:0,pointerId:1,isPrimary:true});
+  el.dispatchEvent(ev('pointerdown',x,y));vp.dispatchEvent(ev('pointermove',x+dx/2,y+dy/2));vp.dispatchEvent(ev('pointermove',x+ +dx,y+ +dy));vp.dispatchEvent(ev('pointerup',x+ +dx,y+ +dy));}
+Q.getAll('click').forEach(s=>{const e=root.querySelector(s);if(e){if(e.closest('.now,.stat,.docs,.crumb,.fresh,.flip'))e.click();else press(e);}});
+Q.getAll('key').forEach(k=>document.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true})));
+}
+/* The diagram is on the screen first. The counts of the checks come after it is painted, and then what the URL asks for.
+   A page that is not shown is not painted: there the counts come after a short wait.
+   ms-drawn and ms-checked are the milliseconds from the opening of the page to the diagram and to the counts */
+let begun=false;
+const begin=()=>{if(begun)return;begun=true;try{checks();$('stat').dataset.msChecked=Math.round(performance.now());asked();}catch(error){failed(error);}};
+requestAnimationFrame(()=>setTimeout(begin,0));setTimeout(begin,300);
+}catch(error){failed(error);}
+})();
+</script>
+</body>
+</html>

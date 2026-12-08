@@ -1,0 +1,3 @@
+lang = "ja"
+stall_days = 3
+docs = ["CLAUDE.md", "docs/design.md"]

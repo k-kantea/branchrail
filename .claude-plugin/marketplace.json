@@ -1,0 +1,14 @@
+{
+  "name": "branchrail",
+  "description": "Branchrail: AI project management framework for vibe coders",
+  "owner": {
+    "name": "Branchrail"
+  },
+  "plugins": [
+    {
+      "name": "branchrail",
+      "source": "./plugins/branchrail",
+      "description": "AI project management framework for vibe coders"
+    }
+  ]
+}

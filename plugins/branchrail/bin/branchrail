@@ -1,0 +1,28 @@
+#!/bin/sh
+# Branchrail launcher. Finds Python 3.11 or later and runs the Branchrail script with the same arguments.
+case $0 in
+  */* | *\\*) here=${0%[/\\]*} ;;
+  *) here=. ;;
+esac
+script="$here/../skills/branchrail/scripts/branchrail.py"
+run='import runpy, sys
+if sys.version_info < (3, 11):
+    sys.exit(86)
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")'
+if [ "${OS:-}" = "Windows_NT" ]; then
+  order="python py python3"
+else
+  order="python3 python"
+fi
+for python in $order; do
+  command -v "$python" >/dev/null 2>&1 || continue
+  "$python" -c "$run" "$script" "$@"
+  code=$?
+  case $code in
+    86 | 49 | 126 | 127) ;; # older than 3.11, or a placeholder that is not Python: try the next name
+    *) exit "$code" ;;
+  esac
+done
+echo "Branchrail needs Python 3.11 or later, and did not find it (tried: $order). Install it from https://www.python.org/downloads/ and run the command again."
+exit 1
